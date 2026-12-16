@@ -49,3 +49,10 @@ test("five failed runs in a row are reported", async () => {
   for (let i = 1; i <= 5; i++) await w.store.db.run(`insert into ticks(at,took,ok,detail) values(?,?,?,?)`, [at + i * 60_000, 1, 0, JSON.stringify({ account: { error: "broker down" } })]);
   w.now = () => at + 6 * 60_000; assert.match((await watch(w)).alerted!, /last five runs/); assert.match(s.sent.at(-1)!.text, /broker down/); assert.equal((await watch(w)).alerted, null);
 });
+
+test("a publisher that turns programs away does not cost a trade, but a missing page still does", async () => {
+  const { linkState: l } = await import("../src/engine/reading.ts"), ok = (source: string, note: string, url = "https://www.marketscreener.com/a") => l({ source, url }, { ok: false, note }).linkOk;
+  assert.ok(ok("alpaca", "www.marketscreener.com answered 403")); assert.ok(ok("businesswire", "The operation was aborted due to timeout")); assert.ok(ok("businesswire", "www.businesswire.com answered 403"));
+  for (const [s, n] of [["alpaca", "x.com answered 404"], ["alpaca", "x.com answered 500"], ["alpaca", "The operation was aborted due to timeout"], ["alpaca", "not a public address"], ["finnhub", "x.com answered 403"]]) assert.ok(!ok(s!, n!), `${s} ${n}`);
+  assert.ok(!ok("alpaca", "x answered 403", "http://x.com/a"));
+});

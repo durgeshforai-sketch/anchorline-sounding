@@ -104,10 +104,15 @@ export function oldDateline(opening: string, published: number): string | null {
   return latest && published - latest.at > 10 * 86_400_000 ? latest.text : null;
 }
 
-/** Business Wire turns automated visitors away from its pages, though anyone can open them. Its links come from its own feed, so they stand. */
-function linkState(s: Story, page: { ok: boolean; note: string }) {
+/**
+ * Some publishers turn away programs, or let them wait until they give up, though anyone can open the page. The pilot does not
+ * disguise itself to get in. When the link came from the publisher's own feed or the broker's newswire, the refusal is
+ * taken as proof that the page is there, and the trade's record says so. A missing page (404) or an unknown sender still fails.
+ */
+export function linkState(s: Pick<Story, "source" | "url">, page: { ok: boolean; note: string }) {
   if (page.ok) return { linkOk: true, linkNote: "page opened before buying" };
-  if (s.source === "businesswire" && page.note.endsWith("403")) return { linkOk: true, linkNote: "link from Business Wire's own feed; its site does not let programs open the page" };
+  const feed = { businesswire: "Business Wire's own feed", prnewswire: "PR Newswire's own feed", alpaca: "Alpaca's newswire" }[s.source], host = URL.canParse(s.url) ? new URL(s.url).hostname.replace(/^www\./, "") : "the site";
+  if (feed && /^https:/.test(s.url) && (/answered (401|403|429)$/.test(page.note) || (s.source === "businesswire" && /timeout|aborted/i.test(page.note)))) return { linkOk: true, linkNote: `link from ${feed}; ${host} does not let programs open its pages, people can` };
   return { linkOk: false, linkNote: page.note };
 }
 

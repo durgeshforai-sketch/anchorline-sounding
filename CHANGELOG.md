@@ -6,6 +6,7 @@
 - Purchases are halved in the hour before big economic news and for the first hour of trading after it.
 - If runs stop for 15 minutes in working hours, or five in a row fail, the owner gets one email. GitHub checks from outside and starts the overdue run.
 - Every finished trade has a written lesson, also shown in the evening report.
+- Publishers that turn away cloud servers no longer block a purchase when the link came from a trusted feed. Found in the first live hour.
 - `/committee` is a one-page report to print or save as PDF.
 
 ## v4: Midnight Telemetry (16 December 2026)
