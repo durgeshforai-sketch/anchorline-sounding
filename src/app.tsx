@@ -85,10 +85,13 @@ app.all("/api/tick", async (c) => {
   defer(work.catch((e) => console.error("tick failed", e))); // schedulers give up after 30 seconds; a run can take longer
   return c.json({ started: true }, 202);
 });
-/** Called from outside every few minutes. It needs no key: all it can do is report a stall once, and start the run that is overdue. */
+/**
+ * The scheduler calls this every minute, and GitHub every few. It needs no key: all it can do is report a stall once and start
+ * the run that is due. Calling it faster changes nothing, because runs stay a minute apart and never overlap.
+ */
 app.all("/api/watch", async (c) => {
   const w = await world(); if (w.config.rehearsal) return c.json({ mode: "rehearsal" });
-  const r = await watch(w), overdue = r.lastRunMin === null || r.lastRunMin >= 4;
+  const r = await watch(w), overdue = r.lastRunMin === null || r.lastRunMin >= 0.75;
   if (overdue) defer(tick(w).catch((e) => console.error("tick failed", e)));
   return c.json({ lastRunMin: r.lastRunMin === null ? null : Math.round(r.lastRunMin), started: overdue, alerted: !!r.alerted });
 });
