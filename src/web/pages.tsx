@@ -166,13 +166,15 @@ export async function health(s: Seen): Promise<{ name: string; ok: boolean | nul
   for (let i = 1; i < gaps.length; i++) if (marketOpen(Number(gaps[i]!.at))) longest = Math.max(longest, (Number(gaps[i]!.at) - Math.max(Number(gaps[i - 1]!.at), session(inNewYork(Number(gaps[i]!.at)).day)!.open)) / 60_000);
   const errs = last ? Object.entries(JSON.parse(last.detail as string) as Record<string, { error?: string }>).filter(([, v]) => v.error) : [], trouble = await w.store.note<string>("error:reader");
   const day = istDay(now), due = isTradingDay(day) && day >= w.config.firstDay && day <= rules.lastDay && now > istTime(day, rules.reportAt) + 10 * 60_000, sent = s.book.mailOut.some((x) => x.kind === "report" && istDay(x.at) === day), checks = selfCheck();
+  // One answer that failed its check is the safeguard working. No answer at all is a fault.
+  const caught = !w.config.rehearsal && !!w.reader && !!trouble && now - trouble.at < 30 * 60_000 && /quoted words|outside what is allowed/.test(trouble.value);
   return [
     { name: "Runs every minute", ok: w.config.rehearsal ? null : gap !== null && gap < 6, note: w.config.rehearsal ? "played back, not live" : gap === null ? "has not run yet" : `last run ${gap < 1 ? "under a minute" : `${Math.round(gap)} min`} ago, longest gap in market hours ${Math.round(longest)} min` },
     { name: "Last run had no errors", ok: last ? errs.length === 0 : null, note: errs.length ? errs.map(([k, v]) => `${k}: ${v.error}`).join("; ") : "all steps finished" },
     { name: "Evening report sent", ok: due ? sent : null, note: due ? (sent ? "sent today" : "was due and has not gone out") : `next at ${rules.reportAt} IST on a trading day` },
-    { name: w.reader && !w.config.rehearsal ? `${w.reader.name} reading` : "AI reading", ok: w.config.rehearsal || !w.reader ? null : !(trouble && now - trouble.at < 30 * 60_000), note: !w.reader ? "not connected, fixed patterns are used" : trouble && now - trouble.at < 30 * 60_000 ? trouble.value : w.config.rehearsal ? "simulated in rehearsal" : "working" },
+    { name: w.reader && !w.config.rehearsal ? `${w.reader.name} reading` : "AI reading", ok: w.config.rehearsal || !w.reader ? null : caught || !(trouble && now - trouble.at < 30 * 60_000), note: caught ? "working; one misquoted article was caught and read by fixed patterns instead" : !w.reader ? "not connected, fixed patterns are used" : trouble && now - trouble.at < 30 * 60_000 ? trouble.value : w.config.rehearsal ? "simulated in rehearsal" : "working" },
     { name: "Rules behave as written", ok: checks.every((c) => c.ok), note: `${checks.filter((c) => c.ok).length} of ${checks.length} self-tests pass` },
-    ...(w.config.rehearsal ? [] : setup().map((x) => ({ name: x.name, ok: x.ok, note: x.ok ? "filled in; errors, if any, show under the last run" : `missing ${x.need}. ${x.why}` }))),
+    ...(w.config.rehearsal ? [] : setup().map((x) => ({ name: x.name, ok: x.ok || (x.need === "SEC_CONTACT" ? null : false), note: x.ok ? "filled in; errors, if any, show under the last run" : `missing ${x.need}. ${x.why}` }))),
   ];
 }
 
