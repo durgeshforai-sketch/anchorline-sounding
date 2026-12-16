@@ -4,6 +4,7 @@ import { asksPartSale, PART_SALE, readLetter, freshText, takesBack, type Directi
 import { describePatch, describeSpan, rulesAt, RULE_LABELS, showRule, type Rules } from "../core/rulebook.ts";
 import type { Letter } from "../io/mail.ts";
 import { aiAllowed, pct, signedUsd, usd, type World } from "./context.ts";
+import { replyEmail } from "./letterhead.ts";
 import { excess, loadBook } from "./trading.ts";
 
 export async function correspond(w: World) {
@@ -21,10 +22,10 @@ export async function correspond(w: World) {
 async function sendReplies(w: World) {
   const sent = new Set((await w.store.entries(["mail_out"])).map((e) => e.key)); let n = 0;
   for (const e of await w.store.entries(["mail_in"])) {
-    const { id, subject: asked, reply } = e.data, key = `reply:${id}`;
+    const { id, subject: asked, reply, kind } = e.data, key = `reply:${id}`;
     if (!reply || sent.has(key)) continue;
     const subject = /^re:/i.test(asked) ? asked : `Re: ${asked}`;
-    await w.mailbox!.send({ to: w.config.karthik, subject, text: reply, replyTo: id });
+    await w.mailbox!.send({ to: w.config.karthik, subject, text: reply, html: replyEmail(subject, reply, kind, w.config.site), replyTo: id });
     await w.store.add("mail_out", { kind: "reply", to: w.config.karthik, subject, text: reply }, w.now(), key); n++;
   }
   return n;
@@ -35,7 +36,7 @@ async function handle(w: World, l: Letter) {
   // If an earlier run stopped halfway through this same email, compare against the rules as they were before it.
   const others = book.amendments.filter((a) => a.mailId !== l.messageId), before = rulesAt(now, others);
   // A reply to one of our reports carries our own subject line, which is not an instruction.
-  if (/^\s*re:.*anchorline pilot, /i.test(l.subject)) l = { ...l, subject: "Re: Anchorline pilot report", body: l.body };
+  if (/^\s*re:.*anchorline pilot(, | — evening dispatch)/i.test(l.subject)) l = { ...l, subject: "Re: Anchorline pilot report", body: l.body };
   const log = async (kind: string, outcome: string, reply: string | null) => {
     await w.store.add("mail_in", { id: l.messageId, at: l.at, from: l.from, subject: l.subject, body: freshText(l.body).slice(0, 4000), verified: l.verified, proof: l.proof, kind, outcome, reply }, now, `mail_in:${l.messageId}`);
   };

@@ -1,3 +1,4 @@
+import { showIST } from "./core/clock.ts";
 import { Hono, type Context } from "hono";
 import { HOW_LABELS } from "./core/book.ts";
 import { inNewYork, marketOpen } from "./core/clock.ts";
@@ -14,7 +15,7 @@ export const app = new Hono();
 app.use("*", async (c, next) => {
   await next();
   c.header("x-content-type-options", "nosniff"); c.header("referrer-policy", "strict-origin-when-cross-origin"); c.header("x-frame-options", "SAMEORIGIN");
-  c.header("content-security-policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  c.header("content-security-policy", c.res.headers.get("content-security-policy") ?? "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
 });
 
 async function page(c: Context, title: string, view: View, body: (s: Seen) => unknown, status: 200 | 404 = 200) {
@@ -36,7 +37,8 @@ app.get("/rules", (c) => page(c, "Rules", "karthik", RulesPage));
 app.get("/running", (c) => page(c, "Running", "karthik", Running));
 app.get("/anand", (c) => page(c, "Summary for Mr Anand", "anand", Anand));
 app.get("/about", (c) => page(c, "How it works", "none", About));
-app.get("/report", (c) => page(c, "Report preview", "karthik", async (s) => { const r = await writeReport(s.w); return <section class="lead"><h1>The evening report, if it went out now</h1><p>{r.subject}</p><pre class="report">{r.text}</pre></section>; }));
+app.get("/report", (c) => page(c, "Report preview", "karthik", async (s) => { const r = await writeReport(s.w); return <><section class="lead"><h1>The evening report, if it went out now</h1><p><a href="/report/email">See it as the email Karthik receives</a></p></section><section class="card dispatch"><header><p>{r.subject}</p><small>{showIST(s.now)} IST</small></header><pre>{r.text}</pre></section></>; }));
+app.get("/report/email", async (c) => { const r = await writeReport(await world()); c.header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'"); return c.html(r.html); });
 app.get("/family/:code", (c) => {
   const f = FAMILIES.find((x) => x.code === c.req.param("code").toUpperCase());
   return f && keyMatches(c.req.query("key"), familyKey(f.code)) ? page(c, f.name, "family", (s) => Family(s, f)) : missing(c, "This family page needs its private link. Ask Anchorline for yours.");

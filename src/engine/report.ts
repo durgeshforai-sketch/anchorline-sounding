@@ -1,6 +1,7 @@
 import { currentRules, measure, saleDeadline, HOW_LABELS, readiness } from "../core/book.ts";
 import { inNewYork, istDay, isTradingDay, istTime, previousTradingDay, shiftDay, showDay, showIST } from "../core/clock.ts";
 import { pct, signedUsd, usd, type World } from "./context.ts";
+import { reportEmail } from "./letterhead.ts";
 import { loadBook } from "./trading.ts";
 
 /** Sends on every trading day before the open, and once more the day after the pilot ends to report its last night. */
@@ -46,16 +47,14 @@ export async function writeReport(w: World, closing = false): Promise<{ subject:
   if (closing) out.push("", "THE PILOT HAS ENDED", ...readiness(book, m).map((v) => `${v.ok === null ? "Too early" : v.ok ? "Yes" : "No"}: ${v.name} (${v.note})`));
   out.push("", `Every trade and its reasons: ${w.config.site}`, "Paper money only. Not investment advice.", "", "Anchorline Pilot");
   const text = out.join("\n");
-  const doing = first ? "ready for tonight" : !bought.length && !sold.length ? "nothing bought or sold" : `${bought.length} bought, ${sold.length} sold`;
-  return { subject: `${w.config.rehearsal ? "[Rehearsal] " : ""}Anchorline pilot, ${showDay(today)}: ${doing}, ${pct(m.totalPct)} overall`, text, html: toHtml(out) };
-}
-
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function toHtml(lines: string[]) {
-  const body = lines.map((l) => {
-    const t = esc(l).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#9c1458">${u.length > 70 ? `${u.slice(0, 67)}...` : u}</a>`);
-    if (/^[A-Z ]{4,}$/.test(l)) return `<h3 style="margin:22px 0 6px;font-size:15px;color:#12304a">${l[0]}${l.slice(1).toLowerCase()}</h3>`;
-    return l ? `<p style="margin:0 0 6px${l.startsWith("  ") ? " 14px;color:#4a6172" : ""}">${t}</p>` : "";
-  }).join("");
-  return `<div style="font:15px/1.5 Helvetica,Arial,sans-serif;color:#12304a;max-width:620px">${body}</div>`;
+  const subject = `${w.config.rehearsal ? "[Rehearsal] " : ""}Anchorline Pilot — Evening Dispatch: ${usd(m.equity)} (${pct(m.totalPct)})`;
+  const inr = (await w.store.note<{ value: number }>("inr"))?.value?.value, held = new Map(open.length ? (await w.broker.positions().catch(() => [])).map((p) => [p.ticker, p.price]) : []), cut = out.indexOf(money);
+  const html = reportEmail({
+    subject, site: w.config.site, rehearsal: w.config.rehearsal, stamp: `${showIST(now)} IST`, intro: out.slice(2, cut), equity: m.equity, totalPct: m.totalPct, rupees: inr ? ` (${m.total >= 0 ? "+" : "−"}₹${Math.abs(Math.round(m.total * inr)).toLocaleString("en-IN")})` : "", spyPct: m.spyPct, cash: m.cash, boughtN: bought.length, soldN: sold.length, done: m.closed.length, wins: m.wins,
+    bought: bought.map((t) => ({ ticker: t.ticker, company: t.company, qty: t.bought, price: t.buyPrice!, score: t.score, reason: t.reason, link: t.link, source: t.source })), sold: sold.map((t) => ({ ticker: t.ticker, title: t.title, how: HOW_LABELS[t.how!], pnl: t.pnl!, pct: t.pnlPct! })),
+    held: open.map((t) => ({ ticker: t.ticker, pct: held.get(t.ticker) ? (held.get(t.ticker)! / t.buyPrice! - 1) * 100 : null, by: showDay(inNewYork(saleDeadline(t.boughtAt!, rules)).day) })), changes: changes.map((c) => `${c.summary} (your email, ${showIST(c.at)} IST)`),
+    learned: moved.map((t) => ({ source: t.source, from: Math.round((t.history.findLast((h) => h.at < from)?.trust ?? t.start) * 100), to: Math.round(t.trust * 100), benched: t.benched })), drawdown: m.drawdown, halt: rules.drawdownHaltPct, breaches: book.breaches.filter((b) => b.at >= from).map((b) => b.what),
+    cost: [...book.costs].filter(([d]) => d >= istDay(from)).reduce((a, [, c]) => a + c.usd, 0), closing: closing ? readiness(book, m).map((v) => `${v.ok === null ? "Too early" : v.ok ? "Yes" : "No"}: ${v.name} (${v.note})`) : [],
+  });
+  return { subject, text, html };
 }

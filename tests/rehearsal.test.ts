@@ -25,7 +25,7 @@ test("a full pilot week runs unattended and keeps every rule", async () => {
   assert.deepEqual(b.amendments[0]!.patch.blockedSectors, ["energy"]);
   const after = b.trades.filter((t) => t.orderedAt > b.amendments[0]!.at);
   assert.ok(after.every((t) => (t.qty * t.limit) / m.equity < 0.06 && t.sector !== "energy"));
-  assert.equal(s.sent.filter((p) => /Anchorline pilot,/.test(p.subject)).length, 6, "five evening reports and a closing one");
+  assert.equal(s.sent.filter((p) => /Evening Dispatch/.test(p.subject)).length, 6, "five evening reports and a closing one");
   assert.equal(new Set(b.trades.map((t) => t.ref)).size, b.trades.length);
 });
 

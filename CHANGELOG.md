@@ -1,5 +1,11 @@
 # Versions
 
+## v4: Midnight Telemetry (16 December 2026)
+
+- Every page redesigned: obsidian surfaces, champagne accent, Geist and Geist Mono. Charts are drawn separately for phones, and trades become cards there.
+- The evening report and every reply to Karthik are now designed emails, with a plain-text version alongside. `/report/email` shows the report as he receives it.
+- Data, rules and page addresses are unchanged.
+
 ## v3: iteration 2, extreme conditions (16 December 2026)
 
 Found by writing tests for conditions that should never happen, and by running the engine on the live market with pretend orders (`npm run shadow`).
