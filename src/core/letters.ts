@@ -63,9 +63,13 @@ const FORBIDDEN: [RegExp, string][] = [
 /** Removes the quoted earlier message and signature, so old text is never read as a new instruction. */
 export function freshText(body: string): string {
   const out: string[] = [];
-  for (const line of body.replace(/\r/g, "").split("\n")) {
+  // Mail programs wrap "On <date>, <name> <address> wrote:" over two or three lines; join it so it is recognised.
+  const lines = body.replace(/\r/g, "").replace(/^(\s*On [^\n]{5,200})\n([^\n]{0,200}\n)?([^\n]{0,200}wrote:)[ \t]*$/gm, (_, a, b, c) => `${a} ${(b ?? "").trim()} ${c}`).split("\n");
+  for (const [i, line] of lines.entries()) {
+    // Outlook puts the old message under a plain "From: ... Sent: ..." block with no marks on its lines.
+    if (/^\s*\*?From:\*?\s/i.test(line) && lines.slice(i + 1, i + 4).some((x) => /^\s*\*?(Sent|Date|To|Subject):/i.test(x))) break;
     if (/^\s*>/.test(line)) continue;
-    if (/^\s*On .{5,200}wrote:\s*$/.test(line) || /^-{2,}\s*(Original|Forwarded) message/i.test(line) || /^--\s*$/.test(line) || /^_{5,}$/.test(line)) break;
+    if (/^\s*On .{5,600}wrote:\s*$/.test(line) || /^-{2,}\s*(Original|Forwarded) message/i.test(line) || /^--\s*$/.test(line) || /^_{5,}$/.test(line)) break;
     out.push(line);
   }
   return out.join("\n").trim();

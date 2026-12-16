@@ -18,7 +18,7 @@ const str = { type: "string" }, strs = { type: "array", items: str };
 
 export class Reader {
   private client: Anthropic;
-  constructor(key: string, readonly model: string, private onSpend: (s: Spend) => Promise<void>) { this.client = new Anthropic({ apiKey: key, timeout: 25_000, maxRetries: 1 }); }
+  constructor(key: string, readonly model: string, private onSpend: (s: Spend) => Promise<void>) { this.client = new Anthropic({ apiKey: key, timeout: 14_000, maxRetries: 0 }); }
 
   private async ask(purpose: Spend["purpose"], system: string, user: string, schema?: Record<string, unknown>): Promise<string> {
     const r = await this.client.messages.create({

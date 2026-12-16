@@ -74,14 +74,16 @@ export function tradedMinutes(from: number, to: number): number {
   return total / MIN;
 }
 
-/** Day one is the day of purchase; the sale happens 15 minutes before the close of the last day. */
+/** Minutes before the close when sales that are due begin. Wide enough that a short outage cannot carry a stock past its last day. */
+export const SELL_LEAD = 30;
+/** Day one is the day of purchase; the sale happens shortly before the close of the last day. */
 export function sellBy(boughtAt: number, maxDays: number, notAfter: Day[]): number {
   const bought = inNewYork(boughtAt).day;
   let day = maxDays <= 1 ? bought : nextTradingDay(bought, maxDays - 1);
   for (const limit of notAfter) if (limit < day) day = limit;
   while (!isTradingDay(day)) day = previousTradingDay(day);
   if (day < bought) day = bought;
-  return session(day)!.close - 15 * MIN;
+  return session(day)!.close - SELL_LEAD * MIN;
 }
 
 const ist = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", ...o });

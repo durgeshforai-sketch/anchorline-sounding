@@ -3,7 +3,7 @@ import { findTickers, plausibleTicker, quoteIn, readHeadline, type Reading } fro
 import { EVENT_INFO } from "../core/vocabulary.ts";
 import type { Story } from "../io/store.ts";
 import { storyId } from "../io/wires.ts";
-import { aiAllowed, type World } from "./context.ts";
+import { aiAllowed, inGroups, type World } from "./context.ts";
 import { BOOK_KINDS, readBook } from "../core/book.ts";
 
 const TRADING_DAY = 390;
@@ -20,11 +20,12 @@ export async function collect(w: World) {
     const after = Math.max(now - 26 * 3_600_000, (last?.value.ok ?? 0) - 30 * 60_000);
     try {
       const items = await j.pull(after); let fresh = 0;
-      for (const i of items) {
-        if (!i.url || !(i.published <= now + 5 * 60_000)) continue;
+      const bad = await inGroups(items, 20, async (i) => {
+        if (!/^https?:\/\//.test(i.url) || !(i.published <= now + 5 * 60_000)) return;
         const tickers = i.tickers.filter(plausibleTicker);
         if (await w.store.addStory({ id: i.id, seen: now, published: i.published, source: j.id, publisher: i.publisher, grade: i.grade, title: i.title.slice(0, 400), url: i.url, body: `${i.body.slice(0, 1500)}${tickers.length ? `\n[tickers ${tickers.join(" ")}]` : ""}`, ticker: tickers.length === 1 ? tickers[0]! : null })) fresh++;
-      }
+      });
+      if (bad.length) throw new Error(bad[0]);
       await w.store.setNote(`wire:${j.id}`, { ok: now, seen: (last?.value.seen ?? 0) + fresh, error: null }, now);
       got[j.id] = `${fresh} new`;
     } catch (e) {
@@ -40,18 +41,19 @@ export async function read(w: World, deadline: number) {
   const now = w.now(), fresh = await w.store.stories(`state='new' order by published desc limit 250`);
   let screened = 0, opened = 0, kept = 0;
   const held = new Map(fresh.length ? readBook(await w.store.entries(BOOK_KINDS)).trades.filter((t) => t.state === "open").map((t) => [t.ticker, t.boughtAt!]) : []);
-  const warnings: Story[] = [];
+  const warnings: Story[] = [], aside: Story[] = [];
   const promising: { s: Story; first: Reading; tickers: string[] }[] = [];
   for (const s of fresh) {
     const tickers = /\[tickers ([A-Z. ]+)\]/.exec(s.body)?.[1]?.split(" ") ?? [];
     const first = readHeadline(s.title, s.body);
-    const set = async (why: string) => { screened++; await w.store.saveStory({ ...s, event: first.event, state: "set_aside", detail: { why } }); };
+    const set = async (why: string) => { screened++; aside.push({ ...s, event: first.event, state: "set_aside", detail: { why } }); };
     if (first.event === "bad_news" && s.ticker && s.published > (held.get(s.ticker) ?? Infinity)) { warnings.push(s); continue; }
     if (tradedMinutes(s.published, now) > TRADING_DAY) { await set("More than a full trading day old."); continue; }
     if (s.source !== "sec" && !EVENT_INFO[first.event].buyable) { await set(first.why); continue; }
     if (tickers.length > 4) { await set("About several companies at once."); continue; }
     promising.push({ s, first, tickers });
   }
+  await inGroups(aside, 20, (s) => w.store.saveStory(s));
   // Bad news about something already held is dealt with before looking for anything new to buy.
   for (const s of warnings) {
     let why = "Bad news about a stock the pilot holds.", sell = true;
@@ -62,8 +64,8 @@ export async function read(w: World, deadline: number) {
     if (sell) await w.store.add("sell_order", { all: false, tickers: [s.ticker], sectors: [], because: s.title, link: s.url }, now, `bad_news:${s.id}`);
     await w.store.saveStory({ ...s, event: "bad_news", state: "set_aside", detail: { why: `${why} ${sell ? "The holding is being sold." : "On a full read it was not serious enough to sell."}` } });
   }
-  for (const { s, first, tickers } of promising) {
-    if (opened >= 12 || Date.now() > deadline) break; // the rest wait for the next minute
+  const lost = await inGroups(promising.slice(0, 12), 4, async ({ s, first, tickers }) => {
+    if (Date.now() > deadline) return; // the rest wait for the next minute
     opened++;
     const page = await w.openPage(s.url);
     const text = `${s.title}\n${s.body.replace(/\n\[tickers.*$/, "")}\n${page.text}`;
@@ -84,7 +86,8 @@ export async function read(w: World, deadline: number) {
     if (!info.buyable) { out.state = "set_aside"; out.detail.why = why; }
     else if (!ticker) { out.state = "set_aside"; out.detail.why = "No single US-listed company named."; }
     await w.store.saveStory(out); if (out.state === "waiting") kept++;
-  }
+  });
+  if (lost.length) throw new Error(lost[0]);
   return { screened, opened, kept };
 }
 

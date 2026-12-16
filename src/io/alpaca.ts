@@ -12,11 +12,12 @@ export class AlpacaPaper implements Broker {
   private async call<T>(url: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
     const method = init.method ?? "GET";
     for (let attempt = 0; ; attempt++) {
-      const res = await fetch(url, {
-        method, signal: AbortSignal.timeout(12_000),
+      let res: Response;
+      try { res = await fetch(url, {
+        method, signal: AbortSignal.timeout(8_000),
         headers: { "APCA-API-KEY-ID": this.key, "APCA-API-SECRET-KEY": this.secret, "content-type": "application/json" },
         body: init.body ? JSON.stringify(init.body) : undefined,
-      });
+      }); } catch (e) { if (method === "GET" && attempt < 1) { await pause(400); continue; } throw e; } // a dropped connection
       if (res.ok) return (res.status === 204 ? null : await res.json()) as T;
       // Only reads are retried here. Orders are retried by the next tick, which first looks them up by reference.
       if (method === "GET" && attempt < 2 && (res.status === 429 || res.status >= 500)) { await pause(600 * (attempt + 1)); continue; }
@@ -46,7 +47,11 @@ export class AlpacaPaper implements Broker {
     const q = new URLSearchParams({ status: "all", limit: "500", nested: "true", direction: "asc", after: new Date(after - 60_000).toISOString(), symbols: tickers.join(",") });
     return this.flatten(await this.call<any[]>(`${TRADING}/orders?${q}`));
   }
-  async openOrders() { return this.flatten(await this.call<any[]>(`${TRADING}/orders?status=open&limit=500&nested=true`)).filter((o) => !["filled", "canceled", "expired", "rejected", "replaced"].includes(o.status)); }
+  /** Asked both ways and merged. A bracket's stop and target can be missing from one form of the list, and a missed one blocks every later sale. */
+  async openOrders() {
+    const lists = await Promise.all(["true", "false"].map((nested) => this.call<any[]>(`${TRADING}/orders?status=open&limit=500&nested=${nested}`)));
+    return [...new Map(lists.flatMap(this.flatten).map((o) => [o.id, o])).values()].filter((o) => !["filled", "canceled", "expired", "rejected", "replaced"].includes(o.status));
+  }
   async findOrder(ref: string) { const o = await this.maybe(this.call<any>(`${TRADING}/orders:by_client_order_id?client_order_id=${encodeURIComponent(ref)}`)); return o ? this.order(o) : null; }
   async asset(ticker: string): Promise<Asset | null> {
     const a = await this.maybe(this.call<any>(`${TRADING}/assets/${encodeURIComponent(ticker)}`));
@@ -64,7 +69,7 @@ export class AlpacaPaper implements Broker {
         const previousClose = s.dailyBar?.t?.slice(0, 10) === today ? num(s.prevDailyBar?.c) : num(s.dailyBar?.c ?? s.prevDailyBar?.c);
         // One exchange's quotes can be wide or missing in quiet stocks; fall back to the last trade.
         const sane = bid > 0 && ask > 0 && (ask - bid) / ask < 0.03;
-        out.set(t, { price, bid: sane ? bid : price * 0.9985, ask: sane ? ask : price * 1.0015, previousClose: previousClose || price, at: Date.parse(s.latestTrade.t) });
+        out.set(t, { price, bid: sane ? bid : price * 0.9985, ask: sane ? ask : price * 1.0015, previousClose: previousClose || price, at: Math.max(Date.parse(s.latestTrade.t), sane ? Date.parse(s.latestQuote?.t) || 0 : 0) });
       }
     }
     return out;
@@ -78,7 +83,7 @@ export class AlpacaPaper implements Broker {
   async news(after: number): Promise<WireItem[]> {
     const out: WireItem[] = []; let page: string | null = null;
     for (let i = 0; i < 4; i++) {
-      const q = new URLSearchParams({ limit: "50", sort: "asc", start: new Date(after).toISOString(), ...(page ? { page_token: page } : {}) });
+      const q = new URLSearchParams({ limit: "50", sort: "desc", start: new Date(after).toISOString(), ...(page ? { page_token: page } : {}) });
       const r = await this.call<any>(`${DATA}/v1beta1/news?${q}`);
       for (const n of r.news ?? []) out.push({ id: `alpaca-${n.id}`, title: n.headline, url: n.url, body: n.summary ?? "", tickers: n.symbols ?? [], published: Date.parse(n.created_at), publisher: n.source?.toLowerCase() === "benzinga" ? "Benzinga" : n.source ?? "Benzinga" });
       page = r.next_page_token ?? null;

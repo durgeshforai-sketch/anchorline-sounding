@@ -22,10 +22,10 @@ export function selfCheck(): SelfCheck[] {
   const out: SelfCheck[] = [];
   const is = (group: string, says: string, got: unknown, want: unknown) => out.push({ group, says, got, want, ok: JSON.stringify(got) === JSON.stringify(want) });
 
-  is("Time", "Bought Monday, sold by Wednesday 3:45 pm New York", sellBy(newYorkTime("2026-12-14", "10:00"), 3, ["2026-12-18"]), newYorkTime("2026-12-16", "15:45"));
+  is("Time", "Bought Monday, sold by Wednesday 3:30 pm New York", sellBy(newYorkTime("2026-12-14", "10:00"), 3, ["2026-12-18"]), newYorkTime("2026-12-16", "15:30"));
   is("Time", "Bought Thursday, the pilot's last day cuts it to Friday", day(sellBy(newYorkTime("2026-12-17", "10:00"), 3, ["2026-12-18"])), "2026-12-18");
   is("Time", "Holidays are not trading days", tradingDays("2026-12-24", "2026-12-29"), ["2026-12-24", "2026-12-28", "2026-12-29"]);
-  is("Time", "Christmas Eve sales happen before the early close", sellBy(newYorkTime("2026-12-22", "10:00"), 3, []), newYorkTime("2026-12-24", "12:45"));
+  is("Time", "Christmas Eve sales happen before the early close", sellBy(newYorkTime("2026-12-22", "10:00"), 3, []), newYorkTime("2026-12-24", "12:30"));
   is("Time", "News from last night is still untraded at the open", tradedMinutes(newYorkTime("2026-12-14", "19:00"), newYorkTime("2026-12-15", "09:40")), 10);
   is("Time", "The report at 7:15 pm in India is before the US open", istTime("2026-12-15", "19:15") < newYorkTime("2026-12-15", "09:30"), true);
 

@@ -11,7 +11,7 @@ await build({
 });
 const json = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2));
 json(`${fn}/package.json`, { type: "module" });
-json(`${fn}/.vc-config.json`, { runtime: "nodejs24.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 60 });
+json(`${fn}/.vc-config.json`, { runtime: "nodejs24.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 120 });
 cpSync("public", `${out}/static`, { recursive: true });
 json(`${out}/config.json`, { version: 3, routes: [
   { src: "/.*\\.woff2", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },

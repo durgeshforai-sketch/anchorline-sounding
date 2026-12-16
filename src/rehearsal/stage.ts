@@ -74,7 +74,7 @@ function marketHours(from: number, to: number) { let h = 0; for (const d of trad
 export interface Stage { world: World; broker: RehearsalBroker; sent: Post[]; ticks: number; failures: string[] }
 
 /** Plays 14 to 18 December through the real engine and stops partway through the last session. */
-export async function rehearse(site: string, until = newYorkTime("2026-12-18", "12:40")): Promise<Stage> {
+export async function rehearse(site: string, until = newYorkTime("2026-12-18", "12:40"), trouble?: { prepare?: (w: World, broker: RehearsalBroker) => void; skip?: (at: number) => boolean }): Promise<Stage> {
   const clock = { now: newYorkTime("2026-12-14", "06:30") }, store = await Store.open("memory"), broker = new RehearsalBroker(clock, site), sent: Post[] = [];
   const mailbox: Mailbox = {
     address: "pilot@anchorline.example",
@@ -93,14 +93,16 @@ export async function rehearse(site: string, until = newYorkTime("2026-12-18", "
     openPage: async (url) => { const l = ALL[parseInt(url.split("/").at(-1)!)]; return { ok: !!l, text: l ? `${l.title}. ${l.why}` : "", note: l ? "opened" : "missing" }; },
     sectorOf: async (t) => ALL.find((l) => l.ticker === t)?.sector ?? "unknown",
     halted: async () => [], vix: async () => ({ day: "2026-12-11", value: 18.4 }), rupees: async () => ({ day: "2026-12-11", value: 92 }), resultsDue: async () => null,
-    config: { firstDay: "2026-12-14", karthik: KARTHIK, site, dailyAiBudget: 3, refPrefix: "REH", rehearsal: true },
+    config: { firstDay: "2026-12-14", karthik: KARTHIK, site, dailyAiBudget: 3, refPrefix: "REH", rehearsal: true, resultsCalendar: true },
   };
+  trouble?.prepare?.(world, broker);
   const stage: Stage = { world, broker, sent, ticks: 0, failures: [] };
-  const go = async (at: number) => { if (at > until) return; broker.step(at); const r = await tick(world, 1e9); stage.ticks++; if (!r.ok) for (const [k, v] of Object.entries(r.steps)) if ((v as { error?: string }).error && !/rehearsal/.test((v as { error: string }).error)) stage.failures.push(`${new Date(at).toISOString()} ${k}: ${(v as { error: string }).error}`); };
+  const go = async (at: number) => { if (at > until) return; broker.step(at); if (trouble?.skip?.(at)) return; const r = await tick(world, 1e9); stage.ticks++; if (!r.ok) for (const [k, v] of Object.entries(r.steps)) if ((v as { error?: string }).error && !/rehearsal/.test((v as { error: string }).error)) stage.failures.push(`${new Date(at).toISOString()} ${k}: ${(v as { error: string }).error}`); };
   for (const day of tradingDays("2026-12-14", inNewYork(until).day)) {
     for (const t of ["07:00", "08:47", "09:20"]) await go(newYorkTime(day, t));
     const s = session(day)!;
-    for (let at = s.open + 60_000; at < s.close; at += 6 * 60_000) await go(at);
+    // Six-minute steps keep the replay quick. With trouble being tested, the last half hour runs every minute, as it does live.
+    for (let at = s.open + 60_000; at < s.close; at += (trouble && s.close - at <= 30 * 60_000 ? 1 : 6) * 60_000) await go(at);
     if (s.close <= until) { broker.endOfDay(); await go(s.close + 20 * 60_000); }
   }
   if (inNewYork(until).day > "2026-12-18") await go(until); // the closing report goes out the evening after

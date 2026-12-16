@@ -7,7 +7,7 @@ import { openingTrust } from "../core/trust.ts";
 import { EVENT_INFO, type EventKind, type Sector } from "../core/vocabulary.ts";
 import type { Account, Order, Position } from "../io/broker.ts";
 import type { Story } from "../io/store.ts";
-import { cached, pct, usd, type World } from "./context.ts";
+import { cached, inGroups, pct, usd, type World } from "./context.ts";
 import { otherPublishers } from "./reading.ts";
 
 export const loadBook = async (w: World) => readBook(await w.store.entries(BOOK_KINDS));
@@ -19,7 +19,7 @@ export async function reconcile(w: World) {
   const book = await loadBook(w), live = book.trades.filter((t) => t.state === "ordered" || t.state === "open");
   if (!live.length) return { live: 0 };
   const orders = await w.broker.orders([...new Set(live.map((t) => t.ticker))], Math.min(...live.map((t) => t.orderedAt)) - 60_000);
-  const selling = await w.store.entries(["selling"]), spy = await spyNow(w), now = w.now();
+  const selling = await w.store.entries(["selling"]), spy = await spyNow(w), now = w.now(), rules = currentRules(book, now);
   let fills = 0;
   for (const t of live) {
     if (t.state === "ordered") {
@@ -28,7 +28,7 @@ export async function reconcile(w: World) {
       const done = o.status === "filled" || (DEAD.includes(o.status) && o.filled > 0);
       if (done) { if (await w.store.add("bought", { tradeId: t.id, at: o.filledAt ?? now, qty: o.filled, price: o.avg, spy }, now, `bought:${t.id}`)) fills++; }
       else if (DEAD.includes(o.status)) await w.store.add("dropped", { tradeId: t.id, why: o.status === "rejected" ? "The broker rejected the order." : "The price moved away before the order filled." }, now, `dropped:${t.id}`);
-      else if (now - t.orderedAt > 12 * 60_000) await w.broker.cancel(o.id); // what did fill, if anything, is picked up next minute
+      else if (now - t.orderedAt > 12 * 60_000 || rules.paused) await w.broker.cancel(o.id); // what did fill, if anything, is picked up next minute
       continue;
     }
     const sells = orders.filter((o) => o.ticker === t.ticker && o.side === "sell" && o.filled > 0 && (o.status === "filled" || DEAD.includes(o.status)) && (o.filledAt ?? o.createdAt) >= t.boughtAt! - 1000);
@@ -53,25 +53,27 @@ async function sellShares(w: World, t: Trade, qty: number, how: How) {
 }
 
 /** Sells what is due, trims what is too big, and re-protects anything left without a stop. */
-export async function tend(w: World, acct: Account) {
+export async function tend(w: World, acct: Account | null) {
   const now = w.now(), book = await loadBook(w), rules = currentRules(book, now), open = book.trades.filter((t) => t.state === "open" && t.held > 0);
   if (!open.length || !marketOpen(now)) return { open: open.length };
   const [positions, orders] = await Promise.all([w.broker.positions(), w.broker.openOrders()]), done: string[] = [], failed: string[] = [];
-  for (const t of open) {
-    try {
-      const p = positions.find((x) => x.ticker === t.ticker); if (!p) continue; // sold at the broker; the next reconcile records it
+  const one = async (t: Trade) => {
+      const p = positions.find((x) => x.ticker === t.ticker); if (!p) return; // sold at the broker; the next reconcile records it
       const mine = orders.filter((o) => o.ticker === t.ticker && o.side === "sell");
-      if (mine.some((o) => o.type === "market")) continue;
+      if (mine.some((o) => o.type === "market")) return;
       const deadline = saleDeadline(t.boughtAt!, rules);
-      const told = book.sellOrders.find((s) => s.at > t.boughtAt! && (s.all || s.tickers.includes(t.ticker) || s.sectors.includes(t.sector)));
+      const told = book.sellOrders.find((s) => s.at > t.orderedAt && (s.all || s.tickers.includes(t.ticker) || s.sectors.includes(t.sector)));
       const qty = Math.min(t.held, p.qty);
-      if (told) { await sellShares(w, t, qty, told.because ? "bad_news" : "instruction"); done.push(`${t.ticker} sold${told.because ? " after bad news" : " on instruction"}`); continue; }
-      if (now >= deadline) { await sellShares(w, t, qty, inNewYork(now).day >= rules.lastDay ? "end" : "time"); done.push(`${t.ticker} sold on time`); continue; }
-      const cut = trimFor(p.value, p.price, qty, acct.equity, rules);
-      if (cut > 0) { await sellShares(w, t, cut, "trim"); done.push(`${t.ticker} trimmed by ${cut}`); continue; }
+      if (told) { await sellShares(w, t, qty, told.because ? "bad_news" : "instruction"); done.push(`${t.ticker} sold${told.because ? " after bad news" : " on instruction"}`); return; }
+      if (now >= deadline) { await sellShares(w, t, qty, inNewYork(now).day >= rules.lastDay ? "end" : "time"); done.push(`${t.ticker} sold on time`); return; }
+      const cut = !acct ? 0 : trimFor(p.value, p.price, qty, acct.equity, rules);
+      if (cut > 0) { await sellShares(w, t, cut, "trim"); done.push(`${t.ticker} trimmed by ${cut}`); return; }
+      // With no order at the broker and the price already past a line, a new stop would be refused. Sell instead.
+      if (!mine.length && (p.price <= t.stop || p.price >= t.target)) { const how: How = p.price <= t.stop ? "stop" : "target"; await sellShares(w, t, qty, how); done.push(`${t.ticker} sold past its ${how}`); return; }
       if (!mine.length) { await w.broker.protect({ ref: `${w.config.refPrefix}-${t.id}-P${now}`, ticker: t.ticker, qty, stop: t.stop, target: t.target }); done.push(`${t.ticker} protected again`); }
-    } catch (e) { failed.push(`${t.ticker}: ${(e as Error).message}`); }
-  }
+  };
+  // Several at once: on a busy last day, one after another could outlast the run.
+  failed.push(...await inGroups(open, 4, async (t) => { try { await one(t); } catch (e) { throw new Error(`${t.ticker}: ${(e as Error).message}`); } }));
   if (failed.length) throw new Error(failed.join("; "));
   return { open: open.length, done };
 }
@@ -134,10 +136,10 @@ export async function assessAndBuy(w: World, acct: Account, real: number) {
     const range = bars.length ? (bars.reduce((n, b) => n + (b.high - b.low) / b.close, 0) / bars.length) * 100 : 3;
     const due = await cached(w, `results:${t}:${day}`, 1440, () => w.resultsDue(t, day, nextTradingDay(day, rules.maxHoldDays)));
     const reason = `${s.detail.reading.why} ${s.publisher} published it at ${showIST(s.published)} IST${others.length ? `, and ${others.join(" and ")} reported it too` : ""}. ${c.evidence.find((e) => e.name === "Price")!.note}. Conviction is ${c.score} out of 100.`;
-    const cand: Candidate = { ticker: t, sector, event: s.event as EventKind, source: s.publisher, score: c.score, price: q.price, bid: q.bid, ask: q.ask, dollarVolume, tradable: !!asset?.tradable, linkOpens: s.detail.linkOk, linkNote: s.detail.linkNote, quoteFound: s.detail.quoteOk, reason, halted: !!halts?.includes(t), benched: !!book.trust.get(s.publisher)?.benched, earningsSoon: due };
+    const cand: Candidate = { ticker: t, sector, event: s.event as EventKind, source: s.publisher, score: c.score, price: q.price, bid: q.bid, ask: q.ask, dollarVolume, tradable: !!asset?.tradable, linkOpens: s.detail.linkOk, linkNote: s.detail.linkNote, quoteFound: s.detail.quoteOk, reason, halted: !!halts?.includes(t), benched: !!book.trust.get(s.publisher)?.benched, earningsSoon: due, resultsChecked: w.config.resultsCalendar, priceAgeMin: Math.max(0, (now - q.at) / 60_000) };
     const checks = checkEntry(cand, desk, rules), failed = checks.filter((x) => !x.ok), size = sizeEntry(cand, desk, rules);
     if (failed.length) {
-      const canClear = failed.every((f) => ["Market hours", "Not halted", "Fair price on offer"].includes(f.name)) && age < FINAL_AFTER;
+      const canClear = failed.every((f) => ["Market hours", "Not halted", "Fair price on offer", "Price is current"].includes(f.name)) && age < FINAL_AFTER;
       if (canClear) { s.detail.checks = checks; await w.store.saveStory(s); } else await letGo(`Stopped by: ${failed.map((f) => `${f.name.toLowerCase()} (${f.note})`).join("; ")}.`, checks);
       continue;
     }
@@ -148,14 +150,15 @@ export async function assessAndBuy(w: World, acct: Account, real: number) {
     if (!(await w.store.add("planned", plan, now, `planned:${id}`))) continue; // another run took this number
     s.state = "bought"; s.detail.tradeId = id; s.detail.checks = checks; await w.store.saveStory(s);
     bought.push(t);
+    // Counted before the order is sent. If the broker's answer is lost the order may still be live, and another publisher's
+    // version of the same story could be next in line.
+    desk.cash -= plan.qty * limit; desk.boughtToday++; desk.recentTickers.push(t); desk.holdings.push({ ticker: t, sector, value: plan.qty * limit });
     try { await w.broker.buy({ ref: plan.ref, ticker: t, qty: plan.qty, limit, stop: plan.stop, target: plan.target }); }
     catch (e) {
       const status = (e as { status?: number }).status;
       // A clear "no" ends it. After a timeout the order may exist, so reconcile looks it up by reference.
       if (status && status < 500) await w.store.add("dropped", { tradeId: id, why: (e as Error).message }, now, `dropped:${id}`);
-      continue;
     }
-    desk.cash -= plan.qty * limit; desk.boughtToday++; desk.recentTickers.push(t); desk.holdings.push({ ticker: t, sector, value: plan.qty * limit });
   }
   return { waiting: waiting.length, bought };
 }

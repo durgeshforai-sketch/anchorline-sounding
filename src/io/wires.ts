@@ -24,7 +24,7 @@ export function parseRss(xml: string) {
     title: tag(x, "title"), url: tag(x, "link"), body: tag(x, "description"), published: Date.parse(tag(x, "pubDate").replace(/ UT$/, " UTC")), raw: x,
   })).filter((i) => i.title && /^https?:/.test(i.url));
 }
-const english = (s: string) => !/[　-鿿가-힯]/.test(s) && !/\b(der|die|und|para|con|avec|pour|les|une|della|nella)\b/i.test(s);
+const english = (s: string) => !/[　-鿿가-힯]/.test(s) && (s.match(/\b(der|die|das|und|f[üu]r|para|con|del|los|avec|pour|les|des|une|della|nella|il|nuovo|di|las)\b/gi)?.length ?? 0) < 2;
 
 const rssWire = (id: string, name: string, urls: string[], why: string, everyMinutes = 2): Wire => ({
   id, name, grade: "primary", everyMinutes, why,

@@ -40,7 +40,7 @@ async function make(): Promise<World> {
     reader: env.ANTHROPIC_API_KEY ? new Reader(env.ANTHROPIC_API_KEY, env.CLAUDE_MODEL ?? "claude-opus-5-5", async (s) => { await store.add("spend", s, Date.now()); }) : null,
     mailbox: env.GMAIL_ADDRESS && env.GMAIL_APP_PASSWORD ? new Gmail(env.GMAIL_ADDRESS, env.GMAIL_APP_PASSWORD.replace(/\s/g, ""), KARTHIK()) : null,
     openPage: (u) => openPage(u, env), sectorOf, halted: haltedTickers, vix: latestVix, rupees: rupeesPerDollar, resultsDue: (t, a, b) => resultsDue(t, a, b, env.FINNHUB_KEY),
-    config: { firstDay: env.PILOT_FIRST_DAY ?? "2026-12-14", karthik: KARTHIK(), site: siteUrl(), dailyAiBudget: Number(env.DAILY_AI_BUDGET ?? 3), refPrefix: "SND", rehearsal: false },
+    config: { firstDay: env.PILOT_FIRST_DAY ?? "2026-12-14", karthik: KARTHIK(), site: siteUrl(), dailyAiBudget: Number(env.DAILY_AI_BUDGET ?? 3), refPrefix: "SND", rehearsal: false, resultsCalendar: !!env.FINNHUB_KEY },
   };
 }
 

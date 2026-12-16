@@ -24,7 +24,7 @@ export class Gmail implements Mailbox {
 
   async fetch(afterUid: number | null) {
     const [{ ImapFlow }, { simpleParser }] = await Promise.all([import("imapflow"), import("mailparser")]);
-    const c = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: this.address, pass: this.password }, logger: false, socketTimeout: 25_000 });
+    const c = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: this.address, pass: this.password }, logger: false, connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 15_000 });
     const letters: Letter[] = []; let lastUid = afterUid ?? 0;
     await c.connect();
     try {
@@ -56,7 +56,7 @@ export class Gmail implements Mailbox {
   }
 
   async send(p: Post) {
-    const t = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: this.address, pass: this.password } });
+    const t = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 15_000, auth: { user: this.address, pass: this.password } });
     await t.sendMail({ from: `Anchorline Pilot <${this.address}>`, to: p.to, subject: p.subject, text: p.text, html: p.html, ...(p.replyTo ? { inReplyTo: p.replyTo, references: p.replyTo } : {}) });
   }
 }

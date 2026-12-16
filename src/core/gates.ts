@@ -1,4 +1,4 @@
-import { marketOpen, session, inNewYork } from "./clock.ts";
+import { marketOpen, sellBy, session, inNewYork } from "./clock.ts";
 import type { Rules } from "./rulebook.ts";
 import type { EventKind, Sector } from "./vocabulary.ts";
 
@@ -7,7 +7,7 @@ export interface Holding { ticker: string; sector: Sector; value: number }
 export interface Candidate {
   ticker: string; sector: Sector; event: EventKind; source: string; score: number;
   price: number; bid: number; ask: number; dollarVolume: number; tradable: boolean;
-  linkOpens: boolean; linkNote?: string; quoteFound: boolean; reason: string; halted: boolean; benched: boolean; earningsSoon: string | null;
+  linkOpens: boolean; linkNote?: string; quoteFound: boolean; reason: string; halted: boolean; benched: boolean; earningsSoon: string | null; resultsChecked?: boolean; priceAgeMin?: number;
 }
 export interface Desk {
   at: number; equity: number; cash: number; dayPct: number; drawdownPct: number; vix: number | null;
@@ -20,10 +20,12 @@ export function checkEntry(c: Candidate, d: Desk, r: Rules): Check[] {
   const bySector = d.holdings.filter((h) => h.sector === c.sector && c.sector !== "unknown");
   const sectorPct = (bySector.reduce((n, h) => n + h.value, 0) / d.equity) * 100;
   const spread = c.ask > 0 && c.bid > 0 ? ((c.ask - c.bid) / c.ask) * 100 : 99;
+  const hoursLeft = (sellBy(d.at, r.maxHoldDays, [r.lastDay, ...(r.sellAllBy ? [r.sellAllBy] : [])]) - d.at) / 3_600_000, old = c.priceAgeMin ?? 0;
   const t = (name: string, ok: boolean, note: string): Check => ({ name, ok, note });
   return [
     t("Pilot is running", day >= d.firstDay && day <= r.lastDay && (!r.sellAllBy || day < r.sellAllBy), `${d.firstDay} to ${r.lastDay}`),
     t("Market hours", marketOpen(d.at) && !!s && d.at >= s.open + 5 * 60_000 && d.at <= s.close - 45 * 60_000, "buys from 5 minutes after the open to 45 minutes before the close"),
+    t("Time for the news to work", hoursLeft >= 2, `${Math.max(0, hoursLeft).toFixed(0)} hours until it would have to be sold, least 2`),
     t("Purchases not paused", !r.paused, r.paused ? "paused by Karthik" : "not paused"),
     t("Day's loss within limit", d.dayPct > -r.dayLossHaltPct, `today ${d.dayPct.toFixed(2)}%, limit −${r.dayLossHaltPct}%`),
     t("Fall from peak within limit", d.drawdownPct < r.drawdownHaltPct, `${d.drawdownPct.toFixed(2)}% below peak, limit ${r.drawdownHaltPct}%`),
@@ -38,8 +40,9 @@ export function checkEntry(c: Candidate, d: Desk, r: Rules): Check[] {
     t("Share price", c.price >= r.minPrice, `$${c.price.toFixed(2)}, least $${r.minPrice}`),
     t("Easy to sell", c.dollarVolume >= r.minDollarVolume, `$${(c.dollarVolume / 1e6).toFixed(0)}m a day, least $${(r.minDollarVolume / 1e6).toFixed(0)}m`),
     t("Fair price on offer", spread <= 0.8, `buy and sell quotes ${spread.toFixed(2)}% apart, most 0.80%`),
+    t("Price is current", old <= 5, `last priced ${Math.round(old)} minutes ago, most 5`),
     t("Not halted", !c.halted, c.halted ? "on the exchange halt list" : "not on the halt list"),
-    t("No results due", !c.earningsSoon || c.event === "earnings_beat", c.earningsSoon ? `reports ${c.earningsSoon}` : "none known in the holding period"),
+    t("No results due", !c.earningsSoon || c.event === "earnings_beat", c.earningsSoon ? `reports ${c.earningsSoon}` : c.resultsChecked === false ? "not checked, no results calendar is connected" : "none known in the holding period"),
     t("Not already in play", !d.holdings.some((h) => h.ticker === c.ticker) && !d.recentTickers.includes(c.ticker), "one purchase per stock per news event"),
     t("Room for another stock", d.holdings.length < r.maxOpen, `${d.holdings.length} held, most ${r.maxOpen}`),
     t("Purchases left today", d.boughtToday < r.maxNewPerDay, `${d.boughtToday} today, most ${r.maxNewPerDay}`),
@@ -54,7 +57,7 @@ export function sizeEntry(c: Candidate, d: Desk, r: Rules): Size {
   if (band === "none") return { qty: 0, pct: 0, band, note: `conviction ${c.score} is below ${r.smallBar}` };
   let pct = band === "full" ? r.fullSizePct : r.smallSizePct;
   const notes = [`${band === "full" ? "Full" : "Small"} purchase, ${Number(pct.toFixed(1))}% of the portfolio`];
-  if ((d.vix !== null && d.vix > r.calmVix) || d.belowTrend) { pct /= 2; notes.push("halved because markets are nervous"); }
+  if (d.vix === null || d.vix > r.calmVix || d.belowTrend) { pct /= 2; notes.push(d.vix === null ? "halved because the VIX could not be read" : "halved because markets are nervous"); }
   const sectorValue = d.holdings.filter((h) => h.sector === c.sector && c.sector !== "unknown").reduce((n, h) => n + h.value, 0);
   const money = Math.min(
     (pct / 100) * d.equity,

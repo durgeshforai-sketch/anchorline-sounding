@@ -57,7 +57,7 @@ export function Tonight(s: Seen) {
       </div>
       <div>
         <h2>Latest purchase</h2>
-        {last ? <article class="latest"><h3><a href={`/trades/${last.id}`}>{last.ticker}, {last.company}</a></h3><p>{last.reason}</p><blockquote>{last.quote}</blockquote><p><a href={last.link} rel="noreferrer">Read the news at {last.source}</a></p></article> : <p class="empty">Nothing yet. A purchase needs a fresh news event, a conviction of {rules.smallBar} or more, and a pass on all 22 checks.</p>}
+        {last ? <article class="latest"><h3><a href={`/trades/${last.id}`}>{last.ticker}, {last.company}</a></h3><p>{last.reason}</p><blockquote>{last.quote}</blockquote><p><a href={last.link} rel="noreferrer">Read the news at {last.source}</a></p></article> : <p class="empty">Nothing yet. A purchase needs a fresh news event, a conviction of {rules.smallBar} or more, and a pass on all 24 checks.</p>}
       </div>
     </section>
     <section><h2>Every trade, from purchase to sale</h2><p class="sub">Filled ends made money, hollow ends lost money. Dashed lines run to the day a stock must be sold.</p><HoldChart trades={book.trades} rules={rules} firstDay={s.w.config.firstDay} now={now} /></section>
@@ -203,7 +203,7 @@ export function Family(s: Seen, f: (typeof FAMILIES)[number]) {
 export function About(s: Seen) {
   return <>
     <section class="lead"><h1>A night watch for the US market.</h1><p>The US market opens when Coimbatore is winding down for the evening. This system reads the news through the night, buys when a story is strong enough, and leaves a written reason for every trade.</p></section>
-    <section class="prose"><h2>What happens every minute</h2><ol class="steps plain-steps"><li>It reads the account and records what the broker filled.</li><li>It reads any email from Karthik and follows it.</li><li>It sells what is due, what has had bad news, and what has grown too large.</li><li>It collects new announcements, filings and news stories.</li><li>It reads the promising ones in full, and weighs the evidence for each.</li><li>It runs 22 checks, then buys with a stop-loss and a profit target already placed at the broker.</li></ol>
+    <section class="prose"><h2>What happens every minute</h2><ol class="steps plain-steps"><li>It reads the account and records what the broker filled.</li><li>It reads any email from Karthik and follows it.</li><li>It sells what is due, what has had bad news, and what has grown too large.</li><li>It collects new announcements, filings and news stories.</li><li>It reads the promising ones in full, and weighs the evidence for each.</li><li>It runs 24 checks, then buys with a stop-loss and a profit target already placed at the broker.</li></ol>
       <h2>What AI does and does not do</h2><p>Claude reads articles and emails and says what they mean. Fixed rules decide whether to buy, how much, and when to sell. If Claude is unavailable, simpler patterns do the reading and the pilot carries on.</p>
       <h2>How it learns</h2><p>When a trade closes, its result is compared with the S&amp;P 500 over the same hours. The source that started it gains or loses trust, which changes the weight of its next story. It can learn whom to believe. It cannot learn to take more risk.</p>
       <h2>How to check it</h2><p>Every decision is added to a journal that is never edited. The value, the rules, the trust levels and the costs on these pages are all worked out from that journal and the broker's own records. Each order at the broker carries the trade number shown here.</p></section>
