@@ -59,7 +59,7 @@ export async function read(w: World, deadline: number) {
     let why = "Bad news about a stock the pilot holds.", sell = true;
     if (await aiAllowed(w)) {
       try { const page = await w.openPage(s.url), r = await w.reader!.story({ title: s.title, publisher: s.publisher, text: `${s.title}\n${s.body}\n${page.text}`, tickers: [s.ticker!] }); sell = r.event === "bad_news" && !r.rumour; why = r.why; }
-      catch (e) { await w.store.setNote("error:claude", (e as Error).message, now); }
+      catch (e) { await w.store.setNote("error:reader", (e as Error).message, now); }
     }
     if (sell) await w.store.add("sell_order", { all: false, tickers: [s.ticker], sectors: [], because: s.title, link: s.url }, now, `bad_news:${s.id}`);
     await w.store.saveStory({ ...s, event: "bad_news", state: "set_aside", detail: { why: `${why} ${sell ? "The holding is being sold." : "On a full read it was not serious enough to sell."}` } });
@@ -78,7 +78,7 @@ export async function read(w: World, deadline: number) {
       try {
         const r = await w.reader!.story({ title: s.title, publisher: s.publisher, text, tickers });
         reading = r; if (r.ticker && (tickers.includes(r.ticker) || findTickers(text).includes(r.ticker) || r.ticker === ticker)) ticker = r.ticker; else if (!r.ticker) ticker = null;
-      } catch (e) { await w.store.setNote("error:claude", (e as Error).message, now); }
+      } catch (e) { await w.store.setNote("error:reader", (e as Error).message, now); }
     }
     const info = EVENT_INFO[reading.event];
     const why = reading.why || `${info.label}: ${s.title}`;

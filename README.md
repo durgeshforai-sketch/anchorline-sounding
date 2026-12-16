@@ -28,7 +28,7 @@ npm run build    # bundle for Vercel
 ## How it decides
 
 1. Collect announcements, filings and news. Exact duplicates are dropped.
-2. Claude reads promising items and says what happened. It never decides to buy. Without Claude, fixed patterns read.
+2. An AI model (Gemini 3.5 Flash through OpenRouter) reads promising items and says what happened. It never decides to buy. Without it, fixed patterns read.
 3. Evidence is added up into a conviction score from 0 to 100: the news, the source's record, a second source,
    freshness, the price reaction, and rumour. 62 allows a small purchase (5%), 72 a full one (8%).
 4. 24 checks must all pass, such as cash, position size, sector limits and upcoming results.
@@ -41,7 +41,7 @@ npm run build    # bundle for Vercel
 | Folder | What it holds |
 |---|---|
 | `src/core` | The rules, with no network access: clock, scoring, checks, trust, email parsing, records |
-| `src/io` | Broker, news sources, Claude, mailbox, storage |
+| `src/io` | Broker, news sources, AI reader, mailbox, storage |
 | `src/engine` | One run: account, sales, email, protection, news, purchases, report |
 | `src/rehearsal` | The invented week |
 | `src/web` | The pages, drawn on the server |

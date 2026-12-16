@@ -3,7 +3,7 @@ import { readHeadline } from "../core/headlines.ts";
 import type { World } from "../engine/context.ts";
 import { tick } from "../engine/tick.ts";
 import type { Account, Asset, Bar, Broker, Order, Position, Quote, WireItem } from "../io/broker.ts";
-import type { Reader, Spend } from "../io/claude.ts";
+import type { Reader, Spend } from "../io/reader.ts";
 import type { Letter, Mailbox, Post } from "../io/mail.ts";
 import { Store } from "../io/store.ts";
 import { KARTHIK, LETTERS, NOISE, PUBLISHERS, SCRIPT, type Line } from "./script.ts";
@@ -83,8 +83,8 @@ export async function rehearse(site: string, until = newYorkTime("2026-12-18", "
   };
   const spend = (s: Omit<Spend, "model">) => store.add("spend", { ...s, model: "simulated" }, clock.now);
   const reader = {
-    model: "simulated",
-    story: async (s: { title: string; text: string }) => { const l = ALL.find((x) => s.text.includes(x.title)) ?? ALL.find((x) => s.text.includes(x.why) && x.why)!; const r = readHeadline(l.title); await spend({ purpose: "news", usd: 0.0046, tokensIn: 760, tokensOut: 80 }); return { ...r, why: l.why || r.why, strength: Math.max(r.strength, l.strength ?? 0), quote: l.title, by: "claude" as const, ticker: l.ticker }; },
+    model: "simulated", name: "Simulated reader",
+    story: async (s: { title: string; text: string }) => { const l = ALL.find((x) => s.text.includes(x.title)) ?? ALL.find((x) => s.text.includes(x.why) && x.why)!; const r = readHeadline(l.title); await spend({ purpose: "news", usd: 0.0046, tokensIn: 760, tokensOut: 80 }); return { ...r, why: l.why || r.why, strength: Math.max(r.strength, l.strength ?? 0), quote: l.title, by: "ai" as const, ticker: l.ticker }; },
     letter: async () => { throw new Error("rehearsal reads letters by pattern"); },
     answer: async () => { throw new Error("rehearsal answers from records"); },
   } as unknown as Reader;

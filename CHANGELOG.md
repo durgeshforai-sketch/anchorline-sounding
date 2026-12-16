@@ -1,5 +1,10 @@
 # Versions
 
+## v2.1: connected to the real services (16 December 2026)
+
+- The AI reader is now Gemini 3.5 Flash through OpenRouter (`OPENROUTER_API_KEY`, `AI_MODEL`). Claude directly from Anthropic still works with `ANTHROPIC_API_KEY`. The running cost uses the charge OpenRouter reports.
+- Emails from anyone other than Karthik are noted but their sender, subject and text are no longer stored or shown.
+
 ## v2: iteration 1, integrity (16 December 2026)
 
 Found by reading every module and by replaying 40 pilot weeks in which about one broker call in ten fails.

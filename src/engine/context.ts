@@ -1,5 +1,5 @@
 import type { Broker } from "../io/broker.ts";
-import type { Reader } from "../io/claude.ts";
+import type { Reader } from "../io/reader.ts";
 import type { Mailbox } from "../io/mail.ts";
 import type { Store } from "../io/store.ts";
 import type { Wire } from "../io/wires.ts";

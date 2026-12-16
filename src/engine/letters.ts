@@ -39,6 +39,8 @@ async function handle(w: World, l: Letter) {
   const log = async (kind: string, outcome: string, reply: string | null) => {
     await w.store.add("mail_in", { id: l.messageId, at: l.at, from: l.from, subject: l.subject, body: freshText(l.body).slice(0, 4000), verified: l.verified, proof: l.proof, kind, outcome, reply }, now, `mail_in:${l.messageId}`);
   };
+  // The records are shown publicly. Someone else's words are not ours to publish, so only the fact that they wrote is kept.
+  if (!l.verified && l.from.toLowerCase() !== w.config.karthik.toLowerCase()) l = { ...l, from: "another sender", subject: w.config.rehearsal ? l.subject : "Email from another sender", body: "The text is not kept, because it did not come from Karthik." };
   if (!l.verified) return log("stranger", `No action: ${l.proof}. Only Karthik's verified address can change the pilot.`, null);
   if (l.automatic) return log("automatic", "No action: an automatic reply.", null);
 
@@ -65,11 +67,11 @@ async function understand(w: World, l: Letter, rules: Rules): Promise<Directive>
     const openOn = (d: string) => session(isTradingDay(d) ? d : nextTradingDay(d))!.open;
     const today = inNewYork(now).day;
     const read: Directive = { ...r, from: r.fromDay && r.fromDay > today ? openOn(r.fromDay) : now, until: r.untilDay && r.untilDay >= today ? (r.untilDay === today ? newYorkTime(today, "23:59") : openOn(r.untilDay)) : null };
-    // Fixed safety refusals hold whatever Claude makes of the message.
+    // Fixed safety refusals hold whatever the AI model makes of the message.
     read.refused = [...new Set([...byPattern.refused, ...read.refused])];
     if (read.kind === "unclear" && byPattern.kind === "change") return byPattern;
     return read;
-  } catch (e) { await w.store.setNote("error:claude", (e as Error).message, now); return byPattern; }
+  } catch (e) { await w.store.setNote("error:reader", (e as Error).message, now); return byPattern; }
 }
 
 async function effectOnHoldings(w: World, book: Book, rules: Rules, d: Directive): Promise<string> {
@@ -101,7 +103,7 @@ export async function factSheet(w: World): Promise<string> {
 
 export async function answer(w: World, question: string): Promise<string> {
   if (/\b(raise|change|increase|lower|set|buy|sell|stop|pause)\b.{0,40}\b(cap|limit|rule|position|stock|shares|trading|buying|everything)\b/i.test(question) && !/\b(why|when|did|what|how|which)\b/i.test(question)) return "I can only answer questions here. Rules change when Karthik emails the pilot from his own address.";
-  if (await aiAllowed(w, "question")) { try { return (await w.reader!.answer(question, await factSheet(w))).trim(); } catch (e) { await w.store.setNote("error:claude", (e as Error).message, w.now()); } }
+  if (await aiAllowed(w, "question")) { try { return (await w.reader!.answer(question, await factSheet(w))).trim(); } catch (e) { await w.store.setNote("error:reader", (e as Error).message, w.now()); } }
   return plainAnswer(w, question);
 }
 

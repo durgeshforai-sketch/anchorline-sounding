@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { World } from "./engine/context.ts";
 import { AlpacaPaper } from "./io/alpaca.ts";
-import { Reader } from "./io/claude.ts";
+import { Reader } from "./io/reader.ts";
 import { Gmail } from "./io/mail.ts";
 import { Store } from "./io/store.ts";
 import { haltedTickers, latestVix, openPage, publicWires, resultsDue, rupeesPerDollar, sectorOf } from "./io/wires.ts";
@@ -20,10 +20,12 @@ export const setup = (): Setup[] => [
   { name: "Permanent storage", ok: !!env.DATABASE_URL, need: "DATABASE_URL, DATABASE_TOKEN", why: "Trades and emails must survive a restart." },
   { name: "Mailbox", ok: !!(env.GMAIL_ADDRESS && env.GMAIL_APP_PASSWORD), need: "GMAIL_ADDRESS, GMAIL_APP_PASSWORD", why: "Sends the evening report and reads Karthik's emails." },
   { name: "Scheduler key", ok: !!env.TICK_SECRET, need: "TICK_SECRET", why: "Lets the minute-by-minute scheduler in and keeps others out." },
-  { name: "Claude", ok: !!env.ANTHROPIC_API_KEY, need: "ANTHROPIC_API_KEY", why: "Reads articles and emails. Without it, fixed patterns do the reading." },
+  { name: "AI reader", ok: !!(env.OPENROUTER_API_KEY || env.ANTHROPIC_API_KEY), need: "OPENROUTER_API_KEY or ANTHROPIC_API_KEY", why: "Reads articles and emails. Without it, fixed patterns do the reading." },
   { name: "SEC filings", ok: !!env.SEC_CONTACT, need: "SEC_CONTACT", why: "The regulator asks automated readers for a contact address." },
   { name: "Results calendar", ok: !!env.FINNHUB_KEY, need: "FINNHUB_KEY", why: "Avoids holding a stock through its results." },
 ];
+
+const readerAccess = () => (env.OPENROUTER_API_KEY ? { key: env.OPENROUTER_API_KEY, openRouter: true } : env.ANTHROPIC_API_KEY ? { key: env.ANTHROPIC_API_KEY, openRouter: false } : null);
 
 let made: Promise<World> | null = null;
 export function world(): Promise<World> { return (made ??= make().catch((e) => { made = null; throw e; })); }
@@ -33,11 +35,12 @@ async function make(): Promise<World> {
   if (env.PILOT_LAST_DAY) OPENING_RULES.lastDay = env.PILOT_LAST_DAY;
   // On Vercel nothing on disk lasts, so running live without a database would forget every trade.
   if (env.VERCEL && !env.DATABASE_URL) throw new Error("DATABASE_URL is missing. The live pilot will not run without permanent storage.");
+  const access = readerAccess();
   const store = await Store.open(env.DATABASE_URL ?? "anchorline.db", env.DATABASE_TOKEN);
   return {
     now: () => Date.now(), store, broker: new AlpacaPaper(env.ALPACA_KEY_ID!, env.ALPACA_SECRET_KEY!),
     wires: publicWires(env).filter((x) => !x.needs || env[x.needs]),
-    reader: env.ANTHROPIC_API_KEY ? new Reader(env.ANTHROPIC_API_KEY, env.CLAUDE_MODEL ?? "claude-opus-5-5", async (s) => { await store.add("spend", s, Date.now()); }) : null,
+    reader: access ? new Reader(access, env.AI_MODEL || (access.openRouter ? "google/gemini-3.5-flash" : "claude-opus-5-5"), async (s) => { await store.add("spend", s, Date.now()); }) : null,
     mailbox: env.GMAIL_ADDRESS && env.GMAIL_APP_PASSWORD ? new Gmail(env.GMAIL_ADDRESS, env.GMAIL_APP_PASSWORD.replace(/\s/g, ""), KARTHIK()) : null,
     openPage: (u) => openPage(u, env), sectorOf, halted: haltedTickers, vix: latestVix, rupees: rupeesPerDollar, resultsDue: (t, a, b) => resultsDue(t, a, b, env.FINNHUB_KEY),
     config: { firstDay: env.PILOT_FIRST_DAY ?? "2026-12-14", karthik: KARTHIK(), site: siteUrl(), dailyAiBudget: Number(env.DAILY_AI_BUDGET ?? 3), refPrefix: "SND", rehearsal: false, resultsCalendar: !!env.FINNHUB_KEY },

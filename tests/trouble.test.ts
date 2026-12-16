@@ -165,3 +165,12 @@ for (const legsIn of ["nested", "flat"] as const) test(`the stop and target are 
   finally { f.restore(); }
 });
 export type { World, RehearsalBroker }; void currentRules; void saleDeadline;
+
+test("another sender's email is noted without keeping who wrote or what they said", async () => {
+  const s = await rehearse("http://x", Date.parse("2026-12-15T15:00:00Z")), w = s.world, at = w.now();
+  const other = { uid: 950, messageId: "<other@x>", at, from: "friend@school.example", subject: "Our pilot project", body: "private words", verified: false, proof: "not from Karthik's address", automatic: false };
+  await w.store.setNote("mail:cursor", 0, at - 600_000);
+  await correspond({ ...w, config: { ...w.config, rehearsal: false }, mailbox: { address: "a@b", fetch: async () => ({ letters: [other], lastUid: 950 }), send: async () => { throw new Error("must not reply"); } } });
+  const kept = JSON.stringify((await w.store.entries(["mail_in"])).find((e) => e.key === "mail_in:<other@x>"));
+  assert.match(kept, /"stranger"/); assert.doesNotMatch(kept, /friend@|private words|Our pilot project/);
+});

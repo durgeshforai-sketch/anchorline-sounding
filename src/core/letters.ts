@@ -75,7 +75,7 @@ export function freshText(body: string): string {
   return out.join("\n").trim();
 }
 
-/** Reads an instruction by pattern. Claude reads first when available; this is the fallback and the cross-check. */
+/** Reads an instruction by pattern. The AI model reads first when available; this is the fallback and the cross-check. */
 export function readLetter(subject: string, body: string, at: number, now: Rules = OPENING_RULES): Directive {
   const text = `${subject.replace(/^((re|fwd?):\s*)+/i, "")}\n${freshText(body)}`.replace(/[ \t]+/g, " ");
   const refused = FORBIDDEN.filter(([re]) => re.test(text)).map(([, why]) => why);

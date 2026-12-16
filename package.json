@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/serve.ts",
     "start": "tsx --env-file-if-exists=.env src/serve.ts",
+    "settings": "node scripts/send-settings.mjs",
     "tick": "tsx --env-file-if-exists=.env scripts/tick.ts",
     "feeds": "tsx --env-file-if-exists=.env scripts/feeds.ts",
     "check": "tsc --noEmit",

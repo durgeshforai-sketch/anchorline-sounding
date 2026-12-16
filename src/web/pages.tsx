@@ -104,7 +104,7 @@ export function OneTrade(s: Seen, t: Trade) {
     <section class="split">
       <div><h2>Why it was bought</h2><p class="reason">{t.reason}</p><blockquote>{t.quote}</blockquote><p><a href={t.link} rel="noreferrer">Open the news at {t.source}</a></p><h2>What happened</h2><ol class="steps">{steps.map(([at, what]) => <li><time>{showIST(at)} IST</time>{what}</li>)}</ol>
         {trust && before !== undefined && <p class="after">Because of this result, trust in {t.source} went from {(before * 100).toFixed(0)} to {(trust.trust * 100).toFixed(0)} out of 100.</p>}</div>
-      <div><h2>Conviction {t.score} out of 100</h2><p class="sub">Starts at 50. Bars to the right raised it, bars to the left lowered it.</p><EvidenceBars evidence={t.evidence} /><p class="after">{t.sizeNote}. {t.readBy === "claude" ? "The article was read by Claude; fixed rules made the decision." : "The headline was read by fixed patterns."}</p></div>
+      <div><h2>Conviction {t.score} out of 100</h2><p class="sub">Starts at 50. Bars to the right raised it, bars to the left lowered it.</p><EvidenceBars evidence={t.evidence} /><p class="after">{t.sizeNote}. {t.readBy === "ai" ? "The article was read by an AI model; fixed rules made the decision." : "The headline was read by fixed patterns."}</p></div>
     </section>
     <section><h2>Checks before buying</h2><ul class="checks">{t.checks.map((c) => <li class={c.ok ? "ok" : "no"}><strong>{c.name}</strong><small>{c.note}</small></li>)}</ul><p class="after">Order reference at the broker: {t.ref}</p></section>
   </>;
@@ -156,13 +156,13 @@ export async function health(s: Seen): Promise<{ name: string; ok: boolean | nul
   const { w, now, rules } = s, last = (await w.store.db.all(`select * from ticks order by at desc limit 1`))[0], gap = last ? (now - Number(last.at)) / 60_000 : null;
   const gaps = await w.store.db.all(`select at from ticks where at > ? order by at`, [now - 24 * 3_600_000]); let longest = 0;
   for (let i = 1; i < gaps.length; i++) if (marketOpen(Number(gaps[i]!.at))) longest = Math.max(longest, (Number(gaps[i]!.at) - Math.max(Number(gaps[i - 1]!.at), session(inNewYork(Number(gaps[i]!.at)).day)!.open)) / 60_000);
-  const errs = last ? Object.entries(JSON.parse(last.detail as string) as Record<string, { error?: string }>).filter(([, v]) => v.error) : [], claude = await w.store.note<string>("error:claude");
+  const errs = last ? Object.entries(JSON.parse(last.detail as string) as Record<string, { error?: string }>).filter(([, v]) => v.error) : [], trouble = await w.store.note<string>("error:reader");
   const day = istDay(now), due = isTradingDay(day) && day >= w.config.firstDay && day <= rules.lastDay && now > istTime(day, rules.reportAt) + 10 * 60_000, sent = s.book.mailOut.some((x) => x.kind === "report" && istDay(x.at) === day), checks = selfCheck();
   return [
     { name: "Runs every minute", ok: w.config.rehearsal ? null : gap !== null && gap < 6, note: w.config.rehearsal ? "played back, not live" : gap === null ? "has not run yet" : `last run ${gap < 1 ? "under a minute" : `${Math.round(gap)} min`} ago, longest gap in market hours ${Math.round(longest)} min` },
     { name: "Last run had no errors", ok: last ? errs.length === 0 : null, note: errs.length ? errs.map(([k, v]) => `${k}: ${v.error}`).join("; ") : "all steps finished" },
     { name: "Evening report sent", ok: due ? sent : null, note: due ? (sent ? "sent today" : "was due and has not gone out") : `next at ${rules.reportAt} IST on a trading day` },
-    { name: "Claude reading", ok: w.config.rehearsal || !w.reader ? null : !(claude && now - claude.at < 30 * 60_000), note: !w.reader ? "not connected, fixed patterns are used" : claude && now - claude.at < 30 * 60_000 ? claude.value : w.config.rehearsal ? "simulated in rehearsal" : "working" },
+    { name: w.reader && !w.config.rehearsal ? `${w.reader.name} reading` : "AI reading", ok: w.config.rehearsal || !w.reader ? null : !(trouble && now - trouble.at < 30 * 60_000), note: !w.reader ? "not connected, fixed patterns are used" : trouble && now - trouble.at < 30 * 60_000 ? trouble.value : w.config.rehearsal ? "simulated in rehearsal" : "working" },
     { name: "Rules behave as written", ok: checks.every((c) => c.ok), note: `${checks.filter((c) => c.ok).length} of ${checks.length} self-tests pass` },
     ...(w.config.rehearsal ? [] : setup().map((x) => ({ name: x.name, ok: x.ok, note: x.ok ? "filled in; errors, if any, show under the last run" : `missing ${x.need}. ${x.why}` }))),
   ];
@@ -204,7 +204,7 @@ export function About(s: Seen) {
   return <>
     <section class="lead"><h1>A night watch for the US market.</h1><p>The US market opens when Coimbatore is winding down for the evening. This system reads the news through the night, buys when a story is strong enough, and leaves a written reason for every trade.</p></section>
     <section class="prose"><h2>What happens every minute</h2><ol class="steps plain-steps"><li>It reads the account and records what the broker filled.</li><li>It reads any email from Karthik and follows it.</li><li>It sells what is due, what has had bad news, and what has grown too large.</li><li>It collects new announcements, filings and news stories.</li><li>It reads the promising ones in full, and weighs the evidence for each.</li><li>It runs 24 checks, then buys with a stop-loss and a profit target already placed at the broker.</li></ol>
-      <h2>What AI does and does not do</h2><p>Claude reads articles and emails and says what they mean. Fixed rules decide whether to buy, how much, and when to sell. If Claude is unavailable, simpler patterns do the reading and the pilot carries on.</p>
+      <h2>What AI does and does not do</h2><p>An AI model reads articles and emails and says what they mean. Fixed rules decide whether to buy, how much, and when to sell. If it is unavailable, simpler patterns do the reading and the pilot carries on.</p>
       <h2>How it learns</h2><p>When a trade closes, its result is compared with the S&amp;P 500 over the same hours. The source that started it gains or loses trust, which changes the weight of its next story. It can learn whom to believe. It cannot learn to take more risk.</p>
       <h2>How to check it</h2><p>Every decision is added to a journal that is never edited. The value, the rules, the trust levels and the costs on these pages are all worked out from that journal and the broker's own records. Each order at the broker carries the trade number shown here.</p></section>
   </>;

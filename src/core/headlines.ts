@@ -1,7 +1,7 @@
 import type { EventKind } from "./vocabulary.ts";
 
 export interface Reading {
-  event: EventKind; strength: number; rumour: boolean; quote: string; why: string; by: "rules" | "claude";
+  event: EventKind; strength: number; rumour: boolean; quote: string; why: string; by: "rules" | "ai";
 }
 
 const NOT_NEWS = /\b(stocks? to (watch|buy|sell)|movers|why .{2,60} (stock|shares)|shares? (are|is) (trading|moving)|what'?s going on|here'?s (why|what|how)|top \d+|\d+ (stocks|reasons)|preview|ahead of earnings|earnings (scheduled|call transcript)|if you invested|options? (activity|trad)|whale|short interest|market (wrap|clubhouse|update)|insights into|peek at|deep dive|webinar|to present at|to participate|fireside|conference call|to (report|release|announce|host) .{0,40}(results|earnings|quarter)|shareholder alert|class action|investor alert|law (firm|offices)|reminds investors|lawsuit deadline)\b/i;
@@ -22,7 +22,7 @@ const GOOD: [EventKind, RegExp, number][] = [
 ];
 const RUMOUR = /\b(reportedly|rumou?r\w*|in talks|exploring|considering|sources say|people familiar|could|may|said to be|speculation)\b/i;
 
-/** Reads a headline by fixed patterns. Used to screen everything, and on its own when Claude is not available. */
+/** Reads a headline by fixed patterns. Used to screen everything, and on its own when no AI model is available. */
 export function readHeadline(title: string, body = ""): Reading {
   const made = (event: EventKind, strength: number, why: string): Reading => ({ event, strength, rumour: RUMOUR.test(title), quote: title.trim(), why, by: "rules" });
   if (NOT_NEWS.test(title)) return made("not_news", 0, "A roundup, preview or notice, not something that just happened.");
