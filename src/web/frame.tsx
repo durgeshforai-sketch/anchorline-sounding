@@ -34,7 +34,7 @@ export function Frame({ title, path, view, rehearsal, asOf, alarm, children }: F
         {rehearsal && <div class="notice"><p><strong>Rehearsal.</strong> Invented companies and simulated prices, played through the real system. Nothing shown here is a real trade.</p></div>}
         {alarm && <div class="notice alarm" role="alert"><p><strong>Needs attention.</strong> {alarm}</p></div>}
         <main id="main">{children}</main>
-        <footer><p>Practice account only. Nothing here is investment advice.</p><p><a href="/about">How it works</a><a href="/running">System health</a><a href="/trades.csv">Download trades</a></p></footer>
+        <footer><p>Practice account only. Nothing here is investment advice.</p><p><a href="/about">How it works</a><a href="/committee">Committee report</a><a href="/running">System health</a><a href="/trades.csv">Download trades</a></p></footer>
         <script src="/site.js" defer></script>
       </body>
     </html>

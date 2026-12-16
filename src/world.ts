@@ -5,7 +5,7 @@ import { Reader } from "./io/reader.ts";
 import type { Broker } from "./io/broker.ts";
 import { Gmail, type Mailbox } from "./io/mail.ts";
 import { Store } from "./io/store.ts";
-import { haltedTickers, latestVix, openPage, publicWires, resultsDue, rupeesPerDollar, sectorOf } from "./io/wires.ts";
+import { economy, haltedTickers, latestVix, openPage, publicWires, resultsDue, rupeesPerDollar, sectorOf } from "./io/wires.ts";
 import { rehearse } from "./rehearsal/stage.ts";
 import { OPENING_RULES } from "./core/rulebook.ts";
 
@@ -49,8 +49,8 @@ export function connect(store: Store, broker: Broker, mailbox: Mailbox | null): 
     now: () => Date.now(), store, broker, mailbox,
     wires: publicWires(env).filter((x) => !x.needs || env[x.needs]),
     reader: access ? new Reader(access, env.AI_MODEL || (access.openRouter ? "google/gemini-3.5-flash" : "claude-opus-5-5"), async (s) => { await store.add("spend", s, Date.now()); }) : null,
-    openPage: (u) => openPage(u, env), sectorOf, halted: haltedTickers, vix: latestVix, rupees: rupeesPerDollar, resultsDue: (t, a, b) => resultsDue(t, a, b, env.FINNHUB_KEY),
-    config: { firstDay: env.PILOT_FIRST_DAY ?? "2026-12-14", karthik: KARTHIK(), site: siteUrl(), dailyAiBudget: Number(env.DAILY_AI_BUDGET ?? 3), refPrefix: "SND", rehearsal: false, resultsCalendar: !!env.FINNHUB_KEY },
+    openPage: (u) => openPage(u, env), sectorOf, halted: haltedTickers, vix: latestVix, economy, rupees: rupeesPerDollar, resultsDue: (t, a, b) => resultsDue(t, a, b, env.FINNHUB_KEY),
+    config: { firstDay: env.PILOT_FIRST_DAY ?? "2026-12-14", karthik: KARTHIK(), owner: env.ALERT_EMAIL || env.GMAIL_ADDRESS || null, site: siteUrl(), dailyAiBudget: Number(env.DAILY_AI_BUDGET ?? 3), refPrefix: "SND", rehearsal: false, resultsCalendar: !!env.FINNHUB_KEY },
   };
 }
 

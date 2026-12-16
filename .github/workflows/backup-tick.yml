@@ -1,14 +1,12 @@
-# A second scheduler in case the main one stops. GitHub can start these late, so it is only a backup.
-# It does nothing until SITE_URL and TICK_SECRET are added as repository secrets.
-name: Backup run
+# A second pair of eyes. It asks the live site how long ago it last ran. If that is too long, the site emails its owner
+# and starts the overdue run itself. It needs no keys. GitHub can start these late, so it backs up the main scheduler.
+name: Watch
 on:
-  schedule: [{ cron: "*/10 8-22 * * 1-5" }]
+  schedule: [{ cron: "*/5 11-22 * * 1-5" }]
   workflow_dispatch:
 permissions: {}
 jobs:
-  tick:
+  watch:
     runs-on: ubuntu-latest
-    env: { SITE_URL: "${{ secrets.SITE_URL }}", TICK_SECRET: "${{ secrets.TICK_SECRET }}" }
     steps:
-      - if: env.SITE_URL != '' && env.TICK_SECRET != ''
-        run: curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $TICK_SECRET" "$SITE_URL/api/tick"
+      - run: curl -fsS --retry 2 --max-time 60 -X POST https://anchorline-sounding.vercel.app/api/watch

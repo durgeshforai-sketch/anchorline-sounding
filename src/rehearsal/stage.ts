@@ -1,4 +1,5 @@
 import { newYorkTime, session, tradingDays, inNewYork } from "../core/clock.ts";
+import { CALENDAR } from "../core/economy.ts";
 import { readHeadline } from "../core/headlines.ts";
 import type { World } from "../engine/context.ts";
 import { tick } from "../engine/tick.ts";
@@ -92,8 +93,8 @@ export async function rehearse(site: string, until = newYorkTime("2026-12-18", "
     now: () => clock.now, store, broker, wires: [], reader, mailbox,
     openPage: async (url) => { const l = ALL[parseInt(url.split("/").at(-1)!)]; return { ok: !!l, text: l ? `${l.title}. ${l.why}` : "", note: l ? "opened" : "missing" }; },
     sectorOf: async (t) => ALL.find((l) => l.ticker === t)?.sector ?? "unknown",
-    halted: async () => [], vix: async () => ({ day: "2026-12-11", value: 18.4 }), rupees: async () => ({ day: "2026-12-11", value: 92 }), resultsDue: async () => null,
-    config: { firstDay: "2026-12-14", karthik: KARTHIK, site, dailyAiBudget: 3, refPrefix: "REH", rehearsal: true, resultsCalendar: true },
+    halted: async () => [], vix: async () => ({ day: "2026-12-11", value: 18.4 }), rupees: async () => ({ day: "2026-12-11", value: 92 }), economy: async () => CALENDAR, resultsDue: async () => null,
+    config: { firstDay: "2026-12-14", karthik: KARTHIK, owner: null, site, dailyAiBudget: 3, refPrefix: "REH", rehearsal: true, resultsCalendar: true },
   };
   trouble?.prepare?.(world, broker);
   const stage: Stage = { world, broker, sent, ticks: 0, failures: [] };

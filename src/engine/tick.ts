@@ -5,6 +5,7 @@ import { correspond } from "./letters.ts";
 import { collect, read } from "./reading.ts";
 import { reportIfDue } from "./report.ts";
 import { currentRules } from "../core/book.ts";
+import { watch } from "./watch.ts";
 import { assessAndBuy, loadBook, lookBack, reconcile, tend, watchLimits } from "./trading.ts";
 
 /** A blank or impossible account figure is treated as no answer. Sizing a purchase from it could be ruinous. */
@@ -44,6 +45,7 @@ export async function tick(w: World, budgetMs = 45_000, limitScale = 1000): Prom
     if (!barred) await step("tend", 40, () => tend(w, acct));
     if (acct) { await step("limits", 15, () => watchLimits(w, acct!)); }
     await step("report", 25, () => reportIfDue(w));
+    await step("alert", 12, () => watch(w)); // the run before this one is the latest on record, so a gap shows here
     let over = false;
     await step("calendar", 15, async () => { over = inNewYork(now).day > currentRules(await loadBook(w), now).lastDay; return { over }; });
     if (!over) { // once the pilot is over there is nothing to read for, and reading costs money
@@ -52,7 +54,7 @@ export async function tick(w: World, budgetMs = 45_000, limitScale = 1000): Prom
     }
     if (acct) await step("buy", 50, async () => inNewYork(w.now()).day < w.config.firstDay ? { note: `first day is ${w.config.firstDay}` } : assessAndBuy(w, sound(await w.broker.account()), deadline - 5_000));
     await step("look_back", 20, () => lookBack(w));
-    await step("rupees", 15, async () => { await cached(w, "inr", 360, () => w.rupees()); await cached(w, "vix", 180, () => w.vix()); return {}; });
+    await step("rupees", 15, async () => { await cached(w, "inr", 360, () => w.rupees()); await cached(w, "vix", 180, () => w.vix()); await cached(w, "economy", 5, () => w.economy()); return {}; });
   } finally {
     const took = Date.now() - began;
     // Letting go of the lock comes first: if the notes below cannot be written, the next minute must still be able to run.

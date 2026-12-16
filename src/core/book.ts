@@ -100,6 +100,18 @@ export function measure(b: Book, marks: Mark[], firstDay: Day, lastDay: Day, now
 }
 export type Measures = ReturnType<typeof measure>;
 
+/** What one finished trade taught, in a sentence or two. Worked out from the result, never written by AI. */
+export function lesson(b: Book, t: Trade): string {
+  if (t.state !== "closed") return "";
+  const x = t.excessPct, beat = (x ?? t.pnlPct!) > 0, by = x === null ? "" : `${Math.abs(x).toFixed(1)} points`;
+  const what = beat ? (t.pnl! > 0 ? `The news moved the price${by ? `, beating the S&P 500 by ${by}` : ""}.` : "It lost money, but the market fell further, so the news was not at fault.")
+    : t.pnl! > 0 ? `It made money, but the market rose more, so the news added nothing${by ? ` (${by} behind)` : ""}.`
+    : t.how === "stop" ? "Buyers did not believe the news, and the stop-loss limited the damage." : t.how === "bad_news" ? "Worse news followed, and selling early limited the damage." : `The news did not lift the price${by ? `; it trailed the S&P 500 by ${by}` : ""}.`;
+  const s = b.trust.get(t.source), i = s?.history.findIndex((h) => h.tradeId === t.id) ?? -1; if (!s || i < 0) return what;
+  const from = Math.round((i ? s.history[i - 1]!.trust : s.start) * 100), to = Math.round(s.history[i]!.trust * 100);
+  return `${what} ${from === to ? `Trust in ${t.source} stays at ${to}.` : `Trust in ${t.source} went from ${from} to ${to}.`}`;
+}
+
 export interface Verdict { name: string; ok: boolean | null; note: string }
 export function readiness(b: Book, m: Measures): Verdict[] {
   const done = m.closed.length;

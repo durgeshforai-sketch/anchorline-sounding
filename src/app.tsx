@@ -5,9 +5,10 @@ import { inNewYork, marketOpen } from "./core/clock.ts";
 import { answer } from "./engine/letters.ts";
 import { writeReport } from "./engine/report.ts";
 import { tick } from "./engine/tick.ts";
+import { watch } from "./engine/watch.ts";
 import { ALL_LINES } from "./rehearsal/index.ts";
 import { doctype, Frame, type View } from "./web/frame.tsx";
-import { About, Anand, Family, health, look, OneTrade, Reading, RulesPage, Running, Sources, Tonight, Trades, type Seen } from "./web/pages.tsx";
+import { About, Anand, Committee, Family, health, look, MatchPage, OneTrade, Reading, RulesPage, Running, Sources, Tonight, Trades, type Seen } from "./web/pages.tsx";
 import { FAMILIES, familyKey, keyMatches, world } from "./world.ts";
 
 export const app = new Hono();
@@ -27,6 +28,7 @@ async function page(c: Context, title: string, view: View, body: (s: Seen) => un
 
 app.get("/", (c) => page(c, "Tonight", "karthik", Tonight));
 app.get("/trades", (c) => page(c, "Trades", "karthik", Trades));
+app.get("/trades/match", (c) => page(c, "Match with the broker", "karthik", MatchPage));
 app.get("/trades/:id", async (c) => {
   const id = c.req.param("id").toUpperCase(), t = (await look(await world())).book.trades.find((x) => x.id === id);
   return t ? page(c, `${t.ticker} ${t.id}`, "karthik", (s) => OneTrade(s, t)) : missing(c, `There is no trade ${id}.`);
@@ -36,6 +38,7 @@ app.get("/sources", (c) => page(c, "Sources", "karthik", Sources));
 app.get("/rules", (c) => page(c, "Rules", "karthik", RulesPage));
 app.get("/running", (c) => page(c, "Running", "karthik", Running));
 app.get("/anand", (c) => page(c, "Summary for Mr Anand", "anand", Anand));
+app.get("/committee", (c) => page(c, "Committee report", "anand", Committee));
 app.get("/about", (c) => page(c, "How it works", "none", About));
 app.get("/report", (c) => page(c, "Report preview", "karthik", async (s) => { const r = await writeReport(s.w); return <><section class="lead"><h1>The evening report, if it went out now</h1><p><a href="/report/email">See it as the email Karthik receives</a></p></section><section class="card dispatch"><header><p>{r.subject}</p><small>{showIST(s.now)} IST</small></header><pre>{r.text}</pre></section></>; }));
 app.get("/report/email", async (c) => { const r = await writeReport(await world()); c.header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'"); return c.html(r.html); });
@@ -81,6 +84,13 @@ app.all("/api/tick", async (c) => {
   if (c.req.query("wait")) return c.json(await work);
   defer(work.catch((e) => console.error("tick failed", e))); // schedulers give up after 30 seconds; a run can take longer
   return c.json({ started: true }, 202);
+});
+/** Called from outside every few minutes. It needs no key: all it can do is report a stall once, and start the run that is overdue. */
+app.all("/api/watch", async (c) => {
+  const w = await world(); if (w.config.rehearsal) return c.json({ mode: "rehearsal" });
+  const r = await watch(w), overdue = r.lastRunMin === null || r.lastRunMin >= 4;
+  if (overdue) defer(tick(w).catch((e) => console.error("tick failed", e)));
+  return c.json({ lastRunMin: r.lastRunMin === null ? null : Math.round(r.lastRunMin), started: overdue, alerted: !!r.alerted });
 });
 app.get("/api/health", async (c) => { const s = await look(await world()), hs = await health(s); return c.json({ mode: s.w.config.rehearsal ? "rehearsal" : "live", day: inNewYork(s.now).day, marketOpen: marketOpen(s.now), checks: hs }); });
 

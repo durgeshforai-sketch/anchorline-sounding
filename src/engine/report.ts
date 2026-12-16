@@ -1,4 +1,4 @@
-import { currentRules, measure, saleDeadline, HOW_LABELS, readiness } from "../core/book.ts";
+import { currentRules, lesson, measure, saleDeadline, HOW_LABELS, readiness } from "../core/book.ts";
 import { inNewYork, istDay, isTradingDay, istTime, previousTradingDay, shiftDay, showDay, showIST } from "../core/clock.ts";
 import { pct, signedUsd, usd, type World } from "./context.ts";
 import { reportEmail } from "./letterhead.ts";
@@ -34,7 +34,7 @@ export async function writeReport(w: World, closing = false): Promise<{ subject:
   else out.push(`Last session: ${bought.length} bought, ${sold.length} sold.`, money);
 
   if (bought.length) out.push("", "BOUGHT", ...bought.flatMap((t) => [`${t.ticker} (${t.company}), ${t.bought} shares at ${usd(t.buyPrice!, 2)}`, `  Why: ${t.reason}`, `  News: ${t.link}`]));
-  if (sold.length) out.push("", "SOLD", ...sold.map((t) => `${t.ticker}: ${signedUsd(t.pnl!)} (${pct(t.pnlPct!)}). ${HOW_LABELS[t.how!]}. Bought because: ${t.title}`));
+  if (sold.length) out.push("", "SOLD", ...sold.map((t) => `${t.ticker}: ${signedUsd(t.pnl!)} (${pct(t.pnlPct!)}). ${HOW_LABELS[t.how!]}. Bought because: ${t.title}\n  Lesson: ${lesson(book, t)}`));
   if (open.length) {
     const prices = new Map((await w.broker.positions().catch(() => [])).map((p) => [p.ticker, p]));
     out.push("", "STILL HELD", ...open.map((t) => { const p = prices.get(t.ticker); return `${t.ticker}: ${p ? pct((p.price / t.buyPrice! - 1) * 100) : "price not available"} so far, to be sold by ${showDay(inNewYork(saleDeadline(t.boughtAt!, rules)).day)}`; }));
@@ -51,7 +51,7 @@ export async function writeReport(w: World, closing = false): Promise<{ subject:
   const inr = (await w.store.note<{ value: number }>("inr"))?.value?.value, held = new Map(open.length ? (await w.broker.positions().catch(() => [])).map((p) => [p.ticker, p.price]) : []), cut = out.indexOf(money);
   const html = reportEmail({
     subject, site: w.config.site, rehearsal: w.config.rehearsal, stamp: `${showIST(now)} IST`, intro: out.slice(2, cut), equity: m.equity, totalPct: m.totalPct, rupees: inr ? ` (${m.total >= 0 ? "+" : "−"}₹${Math.abs(Math.round(m.total * inr)).toLocaleString("en-IN")})` : "", spyPct: m.spyPct, cash: m.cash, boughtN: bought.length, soldN: sold.length, done: m.closed.length, wins: m.wins,
-    bought: bought.map((t) => ({ ticker: t.ticker, company: t.company, qty: t.bought, price: t.buyPrice!, score: t.score, reason: t.reason, link: t.link, source: t.source })), sold: sold.map((t) => ({ ticker: t.ticker, title: t.title, how: HOW_LABELS[t.how!], pnl: t.pnl!, pct: t.pnlPct! })),
+    bought: bought.map((t) => ({ ticker: t.ticker, company: t.company, qty: t.bought, price: t.buyPrice!, score: t.score, reason: t.reason, link: t.link, source: t.source })), sold: sold.map((t) => ({ ticker: t.ticker, title: t.title, how: `${HOW_LABELS[t.how!]}. ${lesson(book, t)}`, pnl: t.pnl!, pct: t.pnlPct! })),
     held: open.map((t) => ({ ticker: t.ticker, pct: held.get(t.ticker) ? (held.get(t.ticker)! / t.buyPrice! - 1) * 100 : null, by: showDay(inNewYork(saleDeadline(t.boughtAt!, rules)).day) })), changes: changes.map((c) => `${c.summary} (your email, ${showIST(c.at)} IST)`),
     learned: moved.map((t) => ({ source: t.source, from: Math.round((t.history.findLast((h) => h.at < from)?.trust ?? t.start) * 100), to: Math.round(t.trust * 100), benched: t.benched })), drawdown: m.drawdown, halt: rules.drawdownHaltPct, breaches: book.breaches.filter((b) => b.at >= from).map((b) => b.what),
     cost: [...book.costs].filter(([d]) => d >= istDay(from)).reduce((a, [, c]) => a + c.usd, 0), closing: closing ? readiness(book, m).map((v) => `${v.ok === null ? "Too early" : v.ok ? "Yes" : "No"}: ${v.name} (${v.note})`) : [],

@@ -33,6 +33,8 @@ export function selfCheck(): SelfCheck[] {
   is("Size", "A weaker idea gets 5%", sizeEntry({ ...cand, score: 65 }, desk, OPENING_RULES).qty, 99);
   is("Size", "Below the bar buys nothing", sizeEntry({ ...cand, score: 61.9 }, desk, OPENING_RULES).qty, 0);
   is("Size", "Nervous markets halve it", sizeEntry(cand, { ...desk, vix: 26 }, OPENING_RULES).qty, 79);
+  is("Size", "Big economic news halves it", sizeEntry(cand, { ...desk, release: "US GDP" }, OPENING_RULES).qty, 79);
+  is("Size", "Two reasons for care halve it once, not twice", sizeEntry(cand, { ...desk, vix: 26, release: "US GDP" }, OPENING_RULES).qty, 79);
   is("Size", "Cash kept back is never spent", sizeEntry(cand, { ...desk, cash: 7_000 }, OPENING_RULES).qty, 39);
   is("Size", "With only the reserve left, nothing is bought", sizeEntry(cand, { ...desk, cash: 5_000 }, OPENING_RULES).qty, 0);
   is("Size", "A holding at 10.2% is trimmed, one at 8% is left alone", [trimFor(10_200, 50, 204, 100_000, OPENING_RULES), trimFor(8_000, 50, 160, 100_000, OPENING_RULES)], [20, 0]);

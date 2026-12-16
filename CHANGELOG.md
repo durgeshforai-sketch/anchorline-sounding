@@ -1,5 +1,13 @@
 # Versions
 
+## v5: five additions, and live (16 December 2026)
+
+- `/trades/match` sets every trade beside the broker's own orders, fills and holdings.
+- Purchases are halved in the hour before big economic news and for the first hour of trading after it.
+- If runs stop for 15 minutes in working hours, or five in a row fail, the owner gets one email. GitHub checks from outside and starts the overdue run.
+- Every finished trade has a written lesson, also shown in the evening report.
+- `/committee` is a one-page report to print or save as PDF.
+
 ## v4: Midnight Telemetry (16 December 2026)
 
 - Every page redesigned: obsidian surfaces, champagne accent, Geist and Geist Mono. Charts are drawn separately for phones, and trades become cards there.

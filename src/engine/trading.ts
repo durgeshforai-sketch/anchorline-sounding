@@ -1,3 +1,4 @@
+import { CALENDAR, carefulAbout } from "../core/economy.ts";
 import { currentRules, readBook, saleDeadline, BOOK_KINDS, type Book, type How, type Plan, type Trade } from "../core/book.ts";
 import { inNewYork, marketOpen, SELL_LEAD, nextTradingDay, session, shiftDay, showDay, showIST, tradedMinutes } from "../core/clock.ts";
 import { weigh, type Conviction } from "../core/conviction.ts";
@@ -122,13 +123,13 @@ export async function assessAndBuy(w: World, acct: Account, real: number) {
   if (!waiting.length) return { waiting: 0 };
   const quotes = await w.broker.quotes([...new Set(["SPY", ...waiting.map((s) => s.ticker!)])]), spy = quotes.get("SPY");
   const marketMove = spy ? (spy.price / spy.previousClose - 1) * 100 : null;
-  const [halts, vix, spyBars, positions, marks] = await Promise.all([
-    cached(w, "halts", 2, () => w.halted()), cached(w, "vix", 180, () => w.vix()), cached(w, "spy20", 240, () => w.broker.bars("SPY", 20)), w.broker.positions(), w.store.marks()]);
+  const [halts, vix, spyBars, positions, marks, releases] = await Promise.all([
+    cached(w, "halts", 2, () => w.halted()), cached(w, "vix", 180, () => w.vix()), cached(w, "spy20", 240, () => w.broker.bars("SPY", 20)), w.broker.positions(), w.store.marks(), cached(w, "economy", 5, () => w.economy())]);
   const mean = spyBars?.length ? spyBars.reduce((s, b) => s + b.close, 0) / spyBars.length : null;
   const peak = Math.max(100_000, ...marks.filter((m) => inNewYork(m.at).day >= w.config.firstDay).map((m) => m.equity));
   const desk: Desk = {
     at: now, equity: acct.equity, cash: acct.cash - book.trades.filter((t) => t.state === "ordered").reduce((s, t) => s + t.qty * t.limit, 0),
-    dayPct: (acct.equity / acct.yesterday - 1) * 100, drawdownPct: (1 - acct.equity / peak) * 100, vix: vix?.value ?? null, belowTrend: !!(mean && spy && spy.price < mean), firstDay: w.config.firstDay,
+    dayPct: (acct.equity / acct.yesterday - 1) * 100, drawdownPct: (1 - acct.equity / peak) * 100, vix: vix?.value ?? null, belowTrend: !!(mean && spy && spy.price < mean), release: carefulAbout(releases ?? CALENDAR, now)?.title ?? null, firstDay: w.config.firstDay,
     holdings: holdingsOf(book, positions), boughtToday: book.trades.filter((t) => t.state !== "dropped" && inNewYork(t.orderedAt).day === day).length,
     recentTickers: book.trades.filter((t) => now - t.orderedAt < 36 * 3_600_000).map((t) => t.ticker), marketPct: marketMove,
   };

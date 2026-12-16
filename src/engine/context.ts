@@ -3,6 +3,7 @@ import type { Reader } from "../io/reader.ts";
 import type { Mailbox } from "../io/mail.ts";
 import type { Store } from "../io/store.ts";
 import type { Wire } from "../io/wires.ts";
+import type { Release } from "../core/economy.ts";
 import type { Sector } from "../core/vocabulary.ts";
 
 /** Everything the engine touches outside itself. Rehearsal swaps in stand-ins for each of these and the clock. */
@@ -12,8 +13,10 @@ export interface World {
   openPage(url: string): Promise<{ ok: boolean; text: string; note: string }>;
   sectorOf(ticker: string): Promise<Sector>;
   halted(): Promise<string[]>; vix(): Promise<{ day: string; value: number }>; rupees(): Promise<{ day: string; value: number }>;
+  /** Big economic news: what has come out, and what is on the calendar. */
+  economy(): Promise<Release[]>;
   resultsDue(ticker: string, from: string, to: string): Promise<string | null>;
-  config: { firstDay: string; karthik: string; site: string; dailyAiBudget: number; refPrefix: string; rehearsal: boolean; resultsCalendar: boolean };
+  config: { firstDay: string; karthik: string; owner: string | null; site: string; dailyAiBudget: number; refPrefix: string; rehearsal: boolean; resultsCalendar: boolean };
 }
 
 /** Reads a slow-changing figure, refreshing it at most every `minutes`. An old figure beats none. */

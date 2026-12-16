@@ -12,7 +12,7 @@ export interface Candidate {
   movePct: number;
 }
 export interface Desk {
-  at: number; equity: number; cash: number; dayPct: number; drawdownPct: number; vix: number | null;
+  at: number; equity: number; cash: number; dayPct: number; drawdownPct: number; vix: number | null; release?: string | null;
   belowTrend: boolean; firstDay: string; holdings: Holding[]; boughtToday: number; recentTickers: string[];
   /** The S&P 500's move today, in percent. Null when it could not be read. */
   marketPct: number | null;
@@ -68,7 +68,7 @@ export function sizeEntry(c: Candidate, d: Desk, r: Rules): Size {
   if (band === "none") return { qty: 0, pct: 0, band, note: `conviction ${c.score} is below ${r.smallBar}` };
   let pct = band === "full" ? r.fullSizePct : r.smallSizePct;
   const notes = [`${band === "full" ? "Full" : "Small"} purchase, ${Number(pct.toFixed(1))}% of the portfolio`];
-  if (d.vix === null || d.vix > r.calmVix || d.belowTrend) { pct /= 2; notes.push(d.vix === null ? "halved because the VIX could not be read" : "halved because markets are nervous"); }
+  if (d.vix === null || d.vix > r.calmVix || d.belowTrend || d.release) { pct /= 2; notes.push(d.vix === null ? "halved because the VIX could not be read" : d.vix > r.calmVix || d.belowTrend ? "halved because markets are nervous" : `halved because the market is still taking in ${d.release}`); }
   const sectorValue = d.holdings.filter((h) => h.sector === c.sector && c.sector !== "unknown").reduce((n, h) => n + h.value, 0);
   const money = Math.min(
     (pct / 100) * d.equity,

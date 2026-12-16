@@ -47,6 +47,8 @@ export function reportEmail(r: ReportParts): string {
   return letterhead({ subject: r.subject, badge: r.rehearsal ? "Rehearsal, paper money" : "Paper money", inner, site: r.site, button: ["See every trade and its reason", `${r.site}/trades`], peek: `${usd(r.equity)}, ${pct(r.totalPct)} since the start. ${r.boughtN} bought, ${r.soldN} sold.` });
 }
 
+export const alertEmail = (subject: string, text: string, site: string) => letterhead({ subject, badge: "Needs attention", badgeColour: C.down, inner: p(esc(subject), C.text) + p(esc(text)), site, button: ["Open system health", `${site}/running`], peek: text.slice(0, 120) });
+
 const BADGES: Record<string, [string, string]> = { change: ["Change made", C.up], refused: ["Nothing changed", C.down], unclear: ["Nothing changed", C.gold], question: ["Answer", C.gold] };
 /** Dresses a plain reply. The words are exactly those of the text version. */
 export function replyEmail(subject: string, text: string, kind: string, site: string): string {

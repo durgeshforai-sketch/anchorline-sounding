@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { findTickers } from "../core/headlines.ts";
 import { sectorFromSic, type Sector } from "../core/vocabulary.ts";
+import { CALENDAR, isBig, type Release } from "../core/economy.ts";
 import type { Grade } from "../core/trust.ts";
 
 const AGENT = "AnchorlineNightDesk/1.0 (paper-trading research)";
@@ -81,6 +82,13 @@ export async function openPage(url: string, env: Record<string, string | undefin
     const body = /<article[\s\S]*?<\/article>/i.exec(html)?.[0] ?? html;
     return { ok: true, text: decode(body.replace(/<(script|style|nav|footer|header|noscript)\b[\s\S]*?<\/\1>/gi, " ")).slice(0, 12_000), note: "opened" };
   } catch (e) { return { ok: false, text: "", note: (e as Error).message }; }
+}
+
+/** The Federal Reserve and the Bureau of Economic Analysis publish feeds meant for programs. The calendar stands if both are down. */
+export async function economy(): Promise<Release[]> {
+  const pages = await Promise.allSettled(["https://www.federalreserve.gov/feeds/press_monetary.xml", "https://apps.bea.gov/rss/rss.xml"].map(async (u) => parseRss(await (await get(u)).text())));
+  const out = pages.flatMap((p) => (p.status === "fulfilled" ? p.value : [])).filter((i) => Number.isFinite(i.published) && isBig(i.title)).map((i) => ({ title: i.title, at: i.published, url: i.url }));
+  return [...CALENDAR, ...out].sort((a, b) => b.at - a.at).slice(0, 12);
 }
 
 export async function haltedTickers(): Promise<string[]> {
