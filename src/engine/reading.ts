@@ -74,9 +74,14 @@ export async function read(w: World, deadline: number) {
       const line = page.text.split(/(?<=[.!?])\s/).find((l) => l.length > 40)?.slice(0, 300) ?? s.title;
       reading = readHeadline(line); reading.quote = line.slice(0, 200);
     }
+    const stale = oldDateline(`${s.body.slice(0, 250)}\n${page.text.slice(0, 250)}`, s.published);
+    if (stale) { await w.store.saveStory({ ...s, ticker, event: first.event, state: "set_aside", detail: { why: `Old news published again: it is dated ${stale}.` } }); return; }
     if (await aiAllowed(w)) {
       try {
         const r = await w.reader!.story({ title: s.title, publisher: s.publisher, text, tickers });
+        if (!EVENT_INFO[r.event] || !(r.strength >= 0 && r.strength <= 1)) throw new Error("The AI's answer was outside what is allowed.");
+        // Words it cannot point to in the article are not evidence, so the plain reading of the headline stands instead.
+        if (EVENT_INFO[r.event].buyable && !quoteIn(r.quote, text)) throw new Error("The AI quoted words that are not in the article.");
         reading = r; if (r.ticker && (tickers.includes(r.ticker) || findTickers(text).includes(r.ticker) || r.ticker === ticker)) ticker = r.ticker; else if (!r.ticker) ticker = null;
       } catch (e) { await w.store.setNote("error:reader", (e as Error).message, now); }
     }
@@ -89,6 +94,13 @@ export async function read(w: World, deadline: number) {
   });
   if (lost.length) throw new Error(lost[0]);
   return { screened, opened, kept };
+}
+
+/** The date an article gives itself, when that is more than ten days before it reached us. */
+export function oldDateline(opening: string, published: number): string | null {
+  const dates = [...opening.matchAll(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2},? 20\d\d\b/g)].map((m) => ({ text: m[0], at: Date.parse(m[0].replace(".", "")) })).filter((d) => Number.isFinite(d.at));
+  const latest = dates.sort((a, b) => b.at - a.at)[0];
+  return latest && published - latest.at > 10 * 86_400_000 ? latest.text : null;
 }
 
 /** Business Wire turns automated visitors away from its pages, though anyone can open them. Its links come from its own feed, so they stand. */

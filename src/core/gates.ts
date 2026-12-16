@@ -8,11 +8,20 @@ export interface Candidate {
   ticker: string; sector: Sector; event: EventKind; source: string; score: number;
   price: number; bid: number; ask: number; dollarVolume: number; tradable: boolean;
   linkOpens: boolean; linkNote?: string; quoteFound: boolean; reason: string; halted: boolean; benched: boolean; earningsSoon: string | null; resultsChecked?: boolean; priceAgeMin?: number;
+  /** Today's move against the previous close, in percent. */
+  movePct: number;
 }
 export interface Desk {
   at: number; equity: number; cash: number; dayPct: number; drawdownPct: number; vix: number | null;
   belowTrend: boolean; firstDay: string; holdings: Holding[]; boughtToday: number; recentTickers: string[];
+  /** The S&P 500's move today, in percent. Null when it could not be read. */
+  marketPct: number | null;
 }
+
+/** On a day the whole market is falling this much, one company's good news rarely holds its share up. */
+const MARKET_FALL = 2.5;
+/** Outside this range the news is already in the price, the market disbelieves it, or the price itself is wrong (a share split, say). */
+const MOVE = { down: 5, up: 25 };
 
 /** Every check runs, even after one fails, so the record shows the whole picture. */
 export function checkEntry(c: Candidate, d: Desk, r: Rules): Check[] {
@@ -28,6 +37,7 @@ export function checkEntry(c: Candidate, d: Desk, r: Rules): Check[] {
     t("Time for the news to work", hoursLeft >= 2, `${Math.max(0, hoursLeft).toFixed(0)} hours until it would have to be sold, least 2`),
     t("Purchases not paused", !r.paused, r.paused ? "paused by Karthik" : "not paused"),
     t("Day's loss within limit", d.dayPct > -r.dayLossHaltPct, `today ${d.dayPct.toFixed(2)}%, limit −${r.dayLossHaltPct}%`),
+    t("Market not in a sharp fall", d.marketPct !== null && d.marketPct > -MARKET_FALL, d.marketPct === null ? "the S&P 500 could not be read" : `S&P 500 ${d.marketPct.toFixed(2)}% today, buying stops at −${MARKET_FALL}%`),
     t("Fall from peak within limit", d.drawdownPct < r.drawdownHaltPct, `${d.drawdownPct.toFixed(2)}% below peak, limit ${r.drawdownHaltPct}%`),
     t("Link opens", c.linkOpens, c.linkNote ?? (c.linkOpens ? "page opened before buying" : "page could not be opened")),
     t("Quote is in the source", c.quoteFound, c.quoteFound ? "words matched to the published text" : "quoted words not found in the text"),
@@ -41,6 +51,7 @@ export function checkEntry(c: Candidate, d: Desk, r: Rules): Check[] {
     t("Easy to sell", c.dollarVolume >= r.minDollarVolume, `$${(c.dollarVolume / 1e6).toFixed(0)}m a day, least $${(r.minDollarVolume / 1e6).toFixed(0)}m`),
     t("Fair price on offer", spread <= 0.8, `buy and sell quotes ${spread.toFixed(2)}% apart, most 0.80%`),
     t("Price is current", old <= 5, `last priced ${Math.round(old)} minutes ago, most 5`),
+    t("Move so far is believable", c.movePct > -MOVE.down && c.movePct < MOVE.up, `${c.movePct.toFixed(1)}% since the last close, allowed −${MOVE.down}% to +${MOVE.up}%`),
     t("Not halted", !c.halted, c.halted ? "on the exchange halt list" : "not on the halt list"),
     t("No results due", !c.earningsSoon || c.event === "earnings_beat", c.earningsSoon ? `reports ${c.earningsSoon}` : c.resultsChecked === false ? "not checked, no results calendar is connected" : "none known in the holding period"),
     t("Not already in play", !d.holdings.some((h) => h.ticker === c.ticker) && !d.recentTickers.includes(c.ticker), "one purchase per stock per news event"),
@@ -83,4 +94,30 @@ export function trimFor(value: number, price: number, qty: number, equity: numbe
   const limit = (r.maxPositionPct / 100) * equity;
   if (value <= limit * 0.985) return 0;
   return Math.min(qty, Math.ceil((value - limit * 0.92) / price));
+}
+
+export interface Stake { id: string; sector: Sector; score: number; qty: number; value: number; price: number; leaving: boolean }
+
+/**
+ * What must be sold so the holdings fit a tighter rule from Karthik: fewer stocks, less in one sector, or more cash.
+ * The least convincing ideas go first. Only rules he has changed are enforced this way, so ordinary price moves never force a sale.
+ */
+export function shed(stakes: Stake[], cash: number, equity: number, r: Rules, changed: Set<string>): Map<string, number> {
+  const out = new Map<string, number>(), staying = () => stakes.filter((s) => !s.leaving && s.price > 0 && (out.get(s.id) ?? 0) < s.qty).sort((a, b) => a.score - b.score);
+  const left = (s: Stake) => s.value - (out.get(s.id) ?? 0) * s.price, sum = (l: Stake[]) => l.reduce((n, s) => n + left(s), 0);
+  const raise = (list: Stake[], amount: number) => { for (const s of list) { if (amount <= 0) break; const had = out.get(s.id) ?? 0, qty = Math.min(s.qty - had, Math.ceil(amount / s.price)); out.set(s.id, had + qty); amount -= qty * s.price; } };
+  // Zero means "buy nothing more"; selling everything is its own instruction.
+  if (changed.has("maxOpen") && r.maxOpen > 0) { const l = staying(); for (const s of l.slice(0, Math.max(0, l.length - r.maxOpen))) out.set(s.id, s.qty); }
+  for (const sector of new Set(stakes.map((s) => s.sector))) {
+    if (sector === "unknown") continue;
+    const here = () => staying().filter((s) => s.sector === sector);
+    if (changed.has("maxPerSector")) { const l = here(); for (const s of l.slice(0, Math.max(0, l.length - r.maxPerSector))) out.set(s.id, s.qty); }
+    const over = sum(here()) - (r.maxSectorPct / 100) * equity;
+    if (changed.has("maxSectorPct") && over > 0.005 * equity) raise(here(), over + 0.005 * equity);
+  }
+  if (changed.has("minCashPct")) {
+    const coming = stakes.reduce((n, s) => n + (s.leaving ? s.value : (out.get(s.id) ?? 0) * s.price), 0), short = (r.minCashPct / 100) * equity - cash - coming;
+    if (short > 0.0025 * equity) raise(staying(), short + 0.005 * equity);
+  }
+  return out;
 }

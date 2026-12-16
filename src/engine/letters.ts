@@ -1,10 +1,10 @@
 import { currentRules, measure, saleDeadline, type Book } from "../core/book.ts";
 import { inNewYork, istDay, isTradingDay, newYorkTime, nextTradingDay, session, showDay, showIST } from "../core/clock.ts";
-import { readLetter, freshText, type Directive } from "../core/letters.ts";
+import { asksPartSale, PART_SALE, readLetter, freshText, takesBack, type Directive } from "../core/letters.ts";
 import { describePatch, describeSpan, rulesAt, RULE_LABELS, showRule, type Rules } from "../core/rulebook.ts";
 import type { Letter } from "../io/mail.ts";
 import { aiAllowed, pct, signedUsd, usd, type World } from "./context.ts";
-import { loadBook } from "./trading.ts";
+import { excess, loadBook } from "./trading.ts";
 
 export async function correspond(w: World) {
   if (!w.mailbox) return { note: "mailbox not connected" };
@@ -44,7 +44,16 @@ async function handle(w: World, l: Letter) {
   if (!l.verified) return log("stranger", `No action: ${l.proof}. Only Karthik's verified address can change the pilot.`, null);
   if (l.automatic) return log("automatic", "No action: an automatic reply.", null);
 
+  if (takesBack(l.subject, l.body)) {
+    const last = [...book.amendments.filter((a) => a.mailId && (a.until === null || a.until > now)), ...book.sellOrders.filter((s) => s.mailId)].filter((x) => x.mailId !== l.messageId).sort((a, b) => b.at - a.at)[0];
+    if (!last) return log("unclear", "Nothing to take back: no earlier email has a change in force.", "Hello Karthik,\n\nNo earlier email of yours has a change in force, so there was nothing to take back.\n\nAnchorline Pilot");
+    const was = book.mailIn.find((x) => x.id === last.mailId)?.outcome ?? "the last change", gone = book.trades.filter((t) => t.sales.some((s) => s.how === "instruction" && s.at >= last.at)).map((t) => t.ticker);
+    await w.store.add("withdrawn", { mailId: last.mailId }, now, `withdrawn:${l.messageId}`);
+    return log("change", `Took back: ${was}`, `Hello Karthik,\n\nDone. I have taken back this change, and the rules are as they were before it:\n\n- ${was}\n\n${gone.length ? `Already sold because of it, and not bought back: ${gone.join(", ")}.` : "Nothing had been sold because of it."}\n\nThe rules in force are at ${w.config.site}/rules\n\nAnchorline Pilot`);
+  }
+
   const d = await understand(w, l, before);
+  if (d.from - now < 60_000) d.from = now; // time spent reading the email is not a delayed start
   if (d.kind === "question") return log("question", "Answered from the records.", `${await answer(w, `${l.subject}\n${freshText(l.body)}`)}\n\nAnchorline Pilot`);
   const refusals = d.refused.length ? `\n\nNot done:\n${d.refused.map((r) => `- ${r}`).join("\n")}` : "";
   if (d.kind === "refused") return log("refused", d.refused.join(" "), `Hello Karthik,\n\nI have not changed anything.${refusals}\n\nThe pilot carries on under its current rules.\n\nAnchorline Pilot`);
@@ -53,7 +62,7 @@ async function handle(w: World, l: Letter) {
   // The change is recorded before the reply goes out, so a mail failure cannot stop it taking effect.
   const lines = describePatch(before, d.patch), summary = [...lines, ...(d.sell ? [d.sell.all ? "Sell everything now" : `Sell ${[...d.sell.tickers, ...d.sell.sectors].join(", ").replaceAll("_", " ")} now`] : [])].join(". ");
   if (Object.keys(d.patch).length) await w.store.add("amended", { id: `A${others.length + 1}`, from: d.from, until: d.until, patch: d.patch, by: "Karthik", summary, mailId: l.messageId }, now, `amended:${l.messageId}`);
-  if (d.sell) await w.store.add("sell_order", d.sell, now, `sell_order:${l.messageId}`);
+  if (d.sell) await w.store.add("sell_order", { ...d.sell, mailId: l.messageId }, now, `sell_order:${l.messageId}`);
   const changed = await loadBook(w), after = rulesAt(Math.max(d.from, now), changed.amendments);
   const effect = await effectOnHoldings(w, changed, after, d).catch(() => "The broker could not be reached just now, so I cannot list the effect on current holdings. The change is in force and will be applied as soon as it answers.");
   await log("change", summary, `Hello Karthik,\n\nDone. ${d.from > now ? `This applies ${describeSpan(d)}.` : d.until ? `This applies now, until ${showIST(d.until)} IST.` : "This applies now and stays until you change it."}\n\n${summary.split(". ").map((x) => `- ${x}`).join("\n")}\n\n${effect}${refusals}\n\nThe rules in force are at ${w.config.site}/rules\n\nAnchorline Pilot`);
@@ -68,8 +77,11 @@ async function understand(w: World, l: Letter, rules: Rules): Promise<Directive>
     const today = inNewYork(now).day;
     const read: Directive = { ...r, from: r.fromDay && r.fromDay > today ? openOn(r.fromDay) : now, until: r.untilDay && r.untilDay >= today ? (r.untilDay === today ? newYorkTime(today, "23:59") : openOn(r.untilDay)) : null };
     // Fixed safety refusals hold whatever the AI model makes of the message.
-    read.refused = [...new Set([...byPattern.refused, ...read.refused])];
-    if (read.kind === "unclear" && byPattern.kind === "change") return byPattern;
+    const topic = /margin|borrow|short|real money|live|keys?|passwords?/i, covered = byPattern.refused.some((x) => topic.test(x));
+    read.refused = [...new Set([...byPattern.refused, ...read.refused.filter((x) => !(covered && topic.test(x)))])];
+    if (read.sell && asksPartSale(`${l.subject}\n${freshText(l.body)}`)) { read.sell = null; if (!read.refused.includes(PART_SALE)) read.refused.push(PART_SALE); }
+    if (!read.sell && !Object.keys(read.patch).length && (read.kind === "change" || read.kind === "unclear")) read.kind = byPattern.kind === "change" && !read.refused.length ? "change" : read.refused.length ? "refused" : "unclear";
+    if (byPattern.kind === "change" && !read.sell && !Object.keys(read.patch).length && read.kind !== "question" && !read.refused.length) return byPattern;
     return read;
   } catch (e) { await w.store.setNote("error:reader", (e as Error).message, now); return byPattern; }
 }
@@ -77,11 +89,13 @@ async function understand(w: World, l: Letter, rules: Rules): Promise<Directive>
 async function effectOnHoldings(w: World, book: Book, rules: Rules, d: Directive): Promise<string> {
   const open = book.trades.filter((t) => t.state === "open"); if (!open.length) return "Nothing is held at the moment, so only future purchases are affected.";
   if (d.sell?.all) return `All ${open.length} holdings will be sold ${marketPhrase(w.now())}.`;
-  const lines: string[] = [], [positions, acct] = await Promise.all([w.broker.positions(), w.broker.account()]);
+  const lines: string[] = [], [positions, acct, orders] = await Promise.all([w.broker.positions(), w.broker.account(), w.broker.openOrders()]), now = w.now();
   if (d.patch.maxPositionPct !== undefined) {
     const over = positions.filter((p) => (p.value / acct.equity) * 100 > rules.maxPositionPct * 0.985);
     lines.push(over.length ? `${over.map((p) => `${p.ticker} (${((p.value / acct.equity) * 100).toFixed(1)}%)`).join(", ")} will be trimmed below ${rules.maxPositionPct}% ${marketPhrase(w.now())}.` : "Every current holding is already inside the new limit.");
   }
+  const going = d.from > now ? [] : [...excess(book, positions, orders, acct, rules, now)].map(([id, qty]) => { const t = open.find((x) => x.id === id)!; return qty >= t.held ? t.ticker : `${t.ticker} (${qty} of ${t.held} shares)`; });
+  if (going.length) lines.push(`To fit the new limit, the least convincing holdings will be sold ${marketPhrase(now)}: ${going.join(", ")}.`);
   if (d.patch.maxHoldDays !== undefined || d.patch.sellAllBy || d.patch.lastDay) lines.push(`Current holdings will now be sold by: ${open.map((t) => `${t.ticker} ${showDay(inNewYork(saleDeadline(t.boughtAt!, rules)).day)}`).join(", ")}.`);
   if (d.sell) lines.push(`Matching holdings will be sold ${marketPhrase(w.now())}.`);
   return lines.join("\n") || `The ${open.length} current holdings keep their stop-losses and sale dates. Reply "sell" with a name if you want any of them sold sooner.`;

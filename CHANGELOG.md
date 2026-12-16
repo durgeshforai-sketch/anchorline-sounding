@@ -1,7 +1,30 @@
 # Versions
 
+## v3: iteration 2, extreme conditions (16 December 2026)
+
+Found by writing tests for conditions that should never happen, and by running the engine on the live market with pretend orders (`npm run shadow`).
+
+**Market and broker**
+- Nothing is bought when the S&P 500 is down 2.5% or more on the day, or when a share has already moved more than +25% or −5%. That also covers a share split being misread as a price move. There are now 26 checks.
+- A blank price is no longer read as zero, which would have sold the holding. An impossible account value stops purchases but not sales.
+- Order references carry the time, so a fresh database can never mistake an old order for a new one.
+- An order the broker confirms late is taken into the records instead of being left unexplained.
+- A stock held past its last day is recorded as a broken rule.
+- A database that fails now and then no longer stops the next minute's run.
+
+**Karthik's emails**
+- A higher cash minimum, fewer stocks, or a lower sector limit now sells down to fit, least convincing first. Before, it only affected new purchases.
+- "From 10% to 7%" could be read as 10. "Stop trading healthcare" paused all buying. "Should we pause?" paused. All fixed.
+- "Sell half of everything" would have sold everything. It now sells nothing and says how to ask.
+- "Disregard my last email" takes back the last change.
+
+**News**
+- An old article published again is recognised by its own date.
+- An AI answer that quotes words not in the article, or is out of range, is thrown away.
+
 ## v2.1: connected to the real services (16 December 2026)
 
+- The site stays in test mode until `GO_LIVE=yes` is set, even with every key connected.
 - The AI reader is now Gemini 3.5 Flash through OpenRouter (`OPENROUTER_API_KEY`, `AI_MODEL`). Claude directly from Anthropic still works with `ANTHROPIC_API_KEY`. The running cost uses the charge OpenRouter reports.
 - Emails from anyone other than Karthik are noted but their sender, subject and text are no longer stored or shown.
 

@@ -14,7 +14,8 @@ export async function openDb(url: string, token?: string): Promise<Db> {
     const c = createClient({ url, authToken: token, intMode: "number" });
     return {
       run: async (sql, args = []) => ({ changes: (await c.execute({ sql, args })).rowsAffected }),
-      all: async (sql, args = []) => (await c.execute({ sql, args })).rows.map((r) => ({ ...r })) as Row[],
+      // Reading twice is harmless, so a dropped connection is tried once more. Writes are left to the next minute.
+      all: async (sql, args = []) => { const go = () => c.execute({ sql, args }); return (await go().catch(() => new Promise((r) => setTimeout(r, 300)).then(go))).rows.map((r) => ({ ...r })) as Row[]; },
     };
   }
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");

@@ -74,7 +74,7 @@ export const setDefer = (f: typeof defer) => { defer = f; };
 app.all("/api/tick", async (c) => {
   const want = process.env.TICK_SECRET, given = c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
   if (!keyMatches(given, want)) return c.json({ error: want ? "wrong key" : "TICK_SECRET is not set" }, 401);
-  const w = await world(); if (w.config.rehearsal) return c.json({ ran: false, note: "Rehearsal only. Connect a paper account to run live." });
+  const w = await world(); if (w.config.rehearsal) return c.json({ ran: false, note: "Rehearsal only. Going live needs the paper account and GO_LIVE=yes." });
   const work = tick(w);
   if (c.req.query("wait")) return c.json(await work);
   defer(work.catch((e) => console.error("tick failed", e))); // schedulers give up after 30 seconds; a run can take longer

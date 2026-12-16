@@ -133,8 +133,8 @@ test("questions from the public page cannot use up the money for reading news", 
   assert.equal(await aiAllowed(w), false); assert.equal(await aiAllowed(w, "email"), true, "Karthik is still understood");
 });
 
-const cand = (x: Partial<Candidate> = {}): Candidate => ({ ticker: "AAA", sector: "technology", event: "contract_win", source: "S", score: 80, price: 50, bid: 49.99, ask: 50.01, dollarVolume: 1e8, tradable: true, linkOpens: true, quoteFound: true, reason: "x".repeat(90), halted: false, benched: false, earningsSoon: null, ...x });
-const desk = (et: string, day = "2026-12-16", x: Partial<Desk> = {}): Desk => ({ at: newYorkTime(day, et), equity: 1e5, cash: 1e5, dayPct: 0, drawdownPct: 0, vix: 15, belowTrend: false, firstDay: "2026-12-14", holdings: [], boughtToday: 0, recentTickers: [], ...x });
+const cand = (x: Partial<Candidate> = {}): Candidate => ({ ticker: "AAA", sector: "technology", event: "contract_win", source: "S", score: 80, price: 50, bid: 49.99, ask: 50.01, dollarVolume: 1e8, tradable: true, linkOpens: true, quoteFound: true, reason: "x".repeat(90), halted: false, benched: false, earningsSoon: null, movePct: 1, ...x });
+const desk = (et: string, day = "2026-12-16", x: Partial<Desk> = {}): Desk => ({ at: newYorkTime(day, et), equity: 1e5, cash: 1e5, dayPct: 0, drawdownPct: 0, vix: 15, belowTrend: false, firstDay: "2026-12-14", holdings: [], boughtToday: 0, recentTickers: [], marketPct: 0, ...x });
 const bad = (c: Candidate, d: Desk) => checkEntry(c, d, OPENING_RULES).filter((k) => !k.ok).map((k) => k.name);
 test("old prices and purchases with no time left are refused", () => {
   assert.deepEqual(bad(cand(), desk("11:00")), []);

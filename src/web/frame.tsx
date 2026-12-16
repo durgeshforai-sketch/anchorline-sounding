@@ -32,7 +32,7 @@ export function Frame({ title, path, view, rehearsal, asOf, alarm, children }: F
           {view === "karthik" && <nav class="pages" aria-label="Pages">{PAGES.map(([href, name]) => <a href={href} aria-current={path === href || (href !== "/" && path.startsWith(href)) ? "page" : undefined}>{name}</a>)}</nav>}
           <svg class="contours" viewBox="0 0 1440 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22C190 4 330 22 520 18S850 6 1010 12 1290 30 1440 8V40H0Z" class="c1" /><path d="M0 29C190 13 330 29 520 26S850 15 1010 21 1290 36 1440 18V40H0Z" class="c2" /><path d="M0 37C190 24 330 37 520 35S850 26 1010 31 1290 40 1440 29V40H0Z" class="c3" /></svg>
         </header>
-        {rehearsal && <p class="notice"><strong>Rehearsal.</strong> Invented companies and simulated prices, played through the real system. No broker account is connected yet.</p>}
+        {rehearsal && <p class="notice"><strong>Rehearsal.</strong> Invented companies and simulated prices, played through the real system. Nothing shown here is a real trade.</p>}
         {alarm && <p class="notice alarm" role="alert"><strong>Needs attention.</strong> {alarm}</p>}
         <main id="main">{children}</main>
         <footer><p>Practice account only. Nothing here is investment advice.</p><p><a href="/about">How it works</a><a href="/running">System health</a><a href="/trades.csv">Download trades</a></p></footer>

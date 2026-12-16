@@ -41,7 +41,7 @@ main > * + * { margin-top: 52px }
 .back { margin-bottom: 10px }
 h2 { font: 700 1.45rem/1.2 var(--semi); margin-bottom: 12px } * + h2 { margin-top: 38px } h3 { font: 700 1.2rem/1.25 var(--semi) } h4 { margin: 14px 0 4px }
 .sub { color: var(--ink-soft); margin: -6px 0 14px; max-width: 68ch } .after { margin-top: 14px; color: var(--ink-soft); max-width: 68ch } .empty { color: var(--ink-soft); max-width: 60ch }
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 64px } .split.wide-left { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 64px } .split.wide-left { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 48px }
 .split > div > :first-child { margin-top: 0 }
 .gain { color: var(--gain) } .loss { color: var(--loss) }
 

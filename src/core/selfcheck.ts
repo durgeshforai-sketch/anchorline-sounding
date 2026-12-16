@@ -9,8 +9,8 @@ import { learn, type Outcome } from "./trust.ts";
 export interface SelfCheck { group: string; says: string; got: unknown; want: unknown; ok: boolean }
 
 const at = newYorkTime("2026-12-15", "10:30"); // a Tuesday, mid-session
-const cand: Candidate = { ticker: "TEST", sector: "technology", event: "contract_win", source: "Benzinga", score: 80, price: 50, bid: 49.98, ask: 50, dollarVolume: 9e7, tradable: true, linkOpens: true, quoteFound: true, reason: "x".repeat(90), halted: false, benched: false, earningsSoon: null };
-const desk: Desk = { at, equity: 100_000, cash: 100_000, dayPct: 0, drawdownPct: 0, vix: 18, belowTrend: false, firstDay: "2026-12-14", holdings: [], boughtToday: 0, recentTickers: [] };
+const cand: Candidate = { ticker: "TEST", sector: "technology", event: "contract_win", source: "Benzinga", score: 80, price: 50, bid: 49.98, ask: 50, dollarVolume: 9e7, tradable: true, linkOpens: true, quoteFound: true, reason: "x".repeat(90), halted: false, benched: false, earningsSoon: null, movePct: 1 };
+const desk: Desk = { at, equity: 100_000, cash: 100_000, dayPct: 0, drawdownPct: 0, vix: 18, belowTrend: false, firstDay: "2026-12-14", holdings: [], boughtToday: 0, recentTickers: [], marketPct: 0.2 };
 const fails = (c: Partial<Candidate>, d: Partial<Desk> = {}, r = {}) => checkEntry({ ...cand, ...c }, { ...desk, ...d }, { ...OPENING_RULES, ...r }).filter((x) => !x.ok).map((x) => x.name);
 const letter = (text: string, when = at) => readLetter("", text, when);
 const patch = (text: string) => letter(text).patch;

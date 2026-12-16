@@ -26,11 +26,11 @@ export interface HotPick { day: Day; ticker: string; score: number; returnPct: n
 export interface Book {
   trades: Trade[]; amendments: Amendment[]; trust: Map<string, Trust>; mailIn: MailIn[]; mailOut: MailOut[];
   nearMisses: NearMiss[]; hot: HotPick[]; breaches: { at: number; what: string }[];
-  sellOrders: { at: number; all: boolean; tickers: string[]; sectors: Sector[]; because?: string; link?: string }[];
+  sellOrders: { at: number; all: boolean; tickers: string[]; sectors: Sector[]; because?: string; link?: string; mailId?: string }[];
   costs: Map<Day, { usd: number; calls: number; byPurpose: Record<string, number> }>;
 }
 
-export const BOOK_KINDS = ["planned", "bought", "dropped", "selling", "sold", "amended", "sell_order", "mail_in", "mail_out", "near_miss", "hot_pick", "breach", "spend"];
+export const BOOK_KINDS = ["planned", "bought", "dropped", "selling", "sold", "amended", "sell_order", "withdrawn", "mail_in", "mail_out", "near_miss", "hot_pick", "breach", "spend"];
 
 /** The whole state of the pilot, worked out from the journal. Nothing here is stored anywhere else. */
 export function readBook(entries: Entry[]): Book {
@@ -40,7 +40,7 @@ export function readBook(entries: Entry[]): Book {
     const d = e.data, t = d?.tradeId ? trades.get(d.tradeId) : undefined;
     switch (e.kind) {
       case "planned": trades.set(d.id, { ...(d as Plan), state: "ordered", orderedAt: e.at, boughtAt: null, buyPrice: null, bought: 0, held: 0, sales: [], closedAt: null, how: null, pnl: null, pnlPct: null, marketPct: null, excessPct: null, dropped: null, sellTries: 0 }); break;
-      case "bought": if (t) Object.assign(t, { state: "open", boughtAt: d.at, buyPrice: d.price, bought: d.qty, held: d.qty, spy: d.spy ?? t.spy }); break;
+      case "bought": if (t) Object.assign(t, { state: "open", dropped: null, boughtAt: d.at, buyPrice: d.price, bought: d.qty, held: d.qty, spy: d.spy ?? t.spy }); break;
       case "dropped": if (t) Object.assign(t, { state: "dropped", dropped: d.why }); break;
       case "selling": if (t) t.sellTries++; break;
       case "sold": if (t) {
@@ -53,6 +53,8 @@ export function readBook(entries: Entry[]): Book {
       } break;
       case "amended": b.amendments.push({ ...d, at: e.at }); break;
       case "sell_order": b.sellOrders.push({ ...d, at: e.at }); break;
+      // Karthik took back an earlier email. What it changed stops now; the record of it stays.
+      case "withdrawn": for (const a of b.amendments) if (a.mailId === d.mailId) a.until = Math.min(a.until ?? Infinity, e.at); b.sellOrders = b.sellOrders.filter((s) => s.mailId !== d.mailId); break;
       case "mail_in": b.mailIn.push(d); break;
       case "mail_out": b.mailOut.push({ ...d, at: e.at }); break;
       case "near_miss": b.nearMisses.push({ ...d, at: e.at }); break;

@@ -1,5 +1,5 @@
 import { inNewYork, istDay, istTime, nextTradingDay, newYorkTime, session, shiftDay, weekdayOf, isTradingDay } from "./clock.ts";
-import { Rules, RulePatch, OPENING_RULES } from "./rulebook.ts";
+import { Rules, RulePatch, OPENING_RULES, RULE_LABELS, showRule } from "./rulebook.ts";
 import { EVENTS, SECTORS, type Sector } from "./vocabulary.ts";
 
 /** What an email from Karthik asks for, once understood. */
@@ -60,6 +60,12 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\b(everything|all (the |our )?(money|cash)|all[- ]in|100 ?%)\b.{0,30}\b(in|into|on)\b/i, "Putting everything into one idea would break the limit on any one stock."],
 ];
 
+/** "Sell half" must never become "sell". Part-sales are done through the cash and size limits, which can be checked. */
+export const PART_SALE = "I can only sell a whole holding, so I sold nothing. To hold less of everything, tell me how much to keep in cash, for example \"Keep 50% in cash\".";
+export const asksPartSale = (text: string) => /\b(sell|exit|close|liquidate|reduce|cut|trim|offload)\b[^.,\n]{0,25}\b(half|halve|a third|two thirds|a quarter|three quarters|some|part|most|a few|\d{1,2} ?%|\d{1,2} per ?cent)(?!\w)/i.test(text);
+/** "Disregard my last email." Only a message that says little else, so a longer instruction is never thrown away by one phrase. */
+export const takesBack = (subject: string, body: string) => { const t = freshText(body) || subject; return t.length < 220 && /\b(disregard|ignore|cancel|scrap|undo|reverse|revert|withdraw|take back)\b[^.\n]{0,20}\b(my|the|that|your)\b[^.\n]{0,12}\b(last|latest|previous|earlier|change|email|mail|message|instruction|note)\b/i.test(t); };
+
 /** Removes the quoted earlier message and signature, so old text is never read as a new instruction. */
 export function freshText(body: string): string {
   const out: string[] = [];
@@ -77,8 +83,12 @@ export function freshText(body: string): string {
 
 /** Reads an instruction by pattern. The AI model reads first when available; this is the fallback and the cross-check. */
 export function readLetter(subject: string, body: string, at: number, now: Rules = OPENING_RULES): Directive {
-  const text = `${subject.replace(/^((re|fwd?):\s*)+/i, "")}\n${freshText(body)}`.replace(/[ \t]+/g, " ");
-  const refused = FORBIDDEN.filter(([re]) => re.test(text)).map(([, why]) => why);
+  const whole = `${subject.replace(/^((re|fwd?):\s*)+/i, "")}\n${freshText(body)}`.slice(0, 20_000).replace(/[ \t]+/g, " ");
+  const refused = FORBIDDEN.filter(([re]) => re.test(whole)).map(([, why]) => why);
+  // "What if I cap it at 5%?" asks; "Can you cap it at 5%?" tells. Only the first kind is left out here.
+  const text = whole.split(/(?<=[.!?])\s+|\n/).filter((x) => !/^\W*(what|why|how|which|when|who|where|is|are|was|were|should|would it|does|did|do (we|you|they)|have|has)\b.*\?\s*$/i.test(x)).join("\n")
+    // "From 10% to 5%" means 5. The old figure is dropped so it can never be taken for the new one.
+    .replace(new RegExp(`\\bfrom (?:the (?:current|present) )?${N}\\s*(?:%|per ?cent|percent|(?:trading |business )?days?)?,? (?:down |up )?to (?=${N})`, "gi"), "to ");
   const patch: RulePatch = {}, notes: string[] = [];
   let until: number | null = null, from = at, sell: Directive["sell"] = null;
   const get = (re: string) => new RegExp(re, "i").exec(text);
@@ -88,7 +98,9 @@ export function readLetter(subject: string, body: string, at: number, now: Rules
     `(?:single|one|any|each|per|individual|every)[- ](?:single |one )?(?:stock|position|name|company|holding|share)s?\\b[^.\\n%]{0,50}?${PCT}`,
     `${PCT}[^.\\n]{0,25}\\b(?:per|in (?:a|any)|for (?:a|any|each)|of the portfolio in) ?(?:single |one )?(?:stock|position|name|company|holding)`,
     `(?:position|stock|holding|concentration)(?: size)? (?:limit|cap|max\\w*)[^.\\n%]{0,50}?(?:to|at|of|is|now)\\s*${PCT}`,
-    `(?:cap|limit)\\b[^.\\n%]{0,30}?(?:position|stock|holding)s?[^.\\n%]{0,20}?${PCT}`);
+    `(?:cap|limit)\\b[^.\\n%]{0,30}?(?:position|stock|holding)s?[^.\\n%]{0,20}?${PCT}`,
+    `(?:max\\w*|largest|biggest) (?:single |individual )?(?:stock|position|holding)(?: size)?[^.\\n%]{0,30}?${PCT}`,
+    `(?:nothing|anything|no one thing)[^.\\n%]{0,20}?(?:bigger|larger|above|over|more)(?: than)? ${PCT}`);
   if (cap !== undefined) patch.maxPositionPct = cap;
   const cash = firstNum(`(?:keep|hold|maintain|leave|reserve)[^.\\n%]{0,30}?${PCT}[^.\\n]{0,25}\\bcash\\b`, `cash[^.\\n%]{0,40}?(?:at least|minimum|above|of|to|at|below)\\s*(?:of )?${PCT}`, `(?:at least|minimum(?: of)?)\\s*${PCT}[^.\\n]{0,20}\\bcash\\b`);
   if (cash !== undefined) patch.minCashPct = cash;
@@ -110,7 +122,7 @@ export function readLetter(subject: string, body: string, at: number, now: Rules
 
   // Sectors, stocks, news types. Each sentence is read by itself so "no energy, but tech is fine" works.
   const blockedS = new Set(now.blockedSectors), onlyS = new Set<Sector>(), blockedT = new Set(now.blockedTickers), onlyT = new Set<string>(), blockedE = new Set(now.blockedEvents);
-  let touchedS = false, touchedT = false, touchedE = false;
+  let touchedS = false, touchedT = false, touchedE = false, pause: boolean | undefined;
   for (const s of text.split(/(?<=[.!?])\s+|\n|;|, but /)) {
     const avoid = /\b(no|avoid|stop|don'?t|do not|never|exclude|stay out|stay away|ban|block|not (buy|trade|touch)|keep (us )?out|get out of|nothing in)\b/i.test(s);
     const only = /\b(only|just|exclusively|stick to|restrict\w* to|limit\w* (?:it |purchases |buying |trades )?to)\b/i.test(s);
@@ -119,6 +131,11 @@ export function readLetter(subject: string, body: string, at: number, now: Rules
     const names = SECTOR_WORDS.filter(([, re]) => re.test(s)).map(([x]) => x);
     const ticks = [...s.matchAll(/\$([A-Z]{1,5})\b|\(([A-Z]{1,5})\)|\b([A-Z]{2,5})\b/g)].map((m) => m[1] ?? m[2] ?? m[3]!).filter((x) => !/^(US|USA|AI|ETF|FDA|IST|ET|AM|PM|CEO|OK|NOT|NO|ALL|ANY|VIX|SEC|RE|FYI|AND|THE|FROM|ONLY|STOP|MAX|PS|EOD|NYSE|PLEASE|BUY|SELL)$/.test(x));
     const isSize = /%|percent/.test(s);
+    // "Stop trading healthcare" is about healthcare, not about all buying.
+    if (!names.length && !ticks.length && !/stop[- ]loss/i.test(s)) {
+      if (/\b(pause|halt|freeze|hold off|suspend|stop (all )?(buying|trading|new)|no (new|more|fresh) (trades|buys|purchases|positions|entries|buying))\b/i.test(s)) pause = true;
+      else if (/\b(resume|unpause|restart|start (buying|trading) again)\b/i.test(s)) pause ??= false;
+    }
     if (names.length && !isSize) {
       if (allow) { names.forEach((x) => blockedS.delete(x)); touchedS = true; }
       else if (avoid) { names.forEach((x) => blockedS.add(x)); touchedS = true; }
@@ -140,8 +157,7 @@ export function readLetter(subject: string, body: string, at: number, now: Rules
   if (touchedT) { patch.blockedTickers = [...blockedT]; if (onlyT.size) patch.onlyTickers = [...onlyT]; }
   if (touchedE) patch.blockedEvents = [...blockedE];
 
-  if (/\b(pause|halt|freeze|hold off|suspend|stop (all )?(buying|trading|new)|no (new|more|fresh) (trades|buys|purchases|positions|entries|buying))\b/i.test(text) && !/stop[- ]loss/i.test(text)) patch.paused = true;
-  else if (/\b(resume|unpause|restart|start (buying|trading) again)\b/i.test(text)) patch.paused = false;
+  if (pause !== undefined) patch.paused = pause;
   const ext = /\b(extend|run|continue|prolong)\w*\b[^.\n]{0,50}\b(until|till|to|through)\b([^.\n]{3,30})/i.exec(text) ?? /\b(end|finish|wrap up)\w*\b[^.\n]{0,20}\bpilot\b[^.\n]{0,15}\b(on|by)\b([^.\n]{3,30})/i.exec(text);
   if (ext) { const d = findDay(ext[3]!, at); if (d) patch.lastDay = d; }
   const rep = /\breport\b[^.\n]{0,60}\b(?:at|by)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/i.exec(text);
@@ -155,9 +171,10 @@ export function readLetter(subject: string, body: string, at: number, now: Rules
     if (d) until = /\b(through)\b/i.test(lim[0]) || /rest of/i.test(lim[0]) ? newYorkTime(d, "23:59") : session(isTradingDay(d) ? d : nextTradingDay(d))!.open;
   }
 
+  if (asksPartSale(text) && (sell || !Object.keys(patch).length)) { sell = null; refused.push(PART_SALE); }
   const bounded = bound(patch, refused);
   const changed = Object.keys(bounded).length > 0 || sell !== null;
-  const asks = /\?|\b(why|what|how|which|when|who|tell me|show me|send me)\b/i.test(text);
+  const asks = /\?|\b(why|what|how|which|when|who|tell me|show me|send me)\b/i.test(whole);
   const kind = changed ? "change" : refused.length ? "refused" : asks ? "question" : "unclear";
   return { kind, patch: bounded, from, until, sell, refused, notes };
 }
@@ -168,7 +185,7 @@ export function bound(patch: Record<string, unknown>, refused: string[]): RulePa
   for (const [k, v] of Object.entries(patch)) {
     const field = (Rules.shape as Record<string, { safeParse(v: unknown): { success: boolean; data?: unknown } }>)[k];
     const r = field?.safeParse(v);
-    if (r?.success) out[k] = r.data; else refused.push(`${k.replace(/([A-Z])/g, " $1").toLowerCase()} of ${JSON.stringify(v)} is outside the range the pilot allows.`);
+    if (r?.success) out[k] = r.data; else refused.push(`${RULE_LABELS[k as keyof Rules] ?? "That setting"} cannot be set to ${showRule(k as keyof Rules, v)}. It is outside the range the pilot allows.`);
   }
   return RulePatch.parse(out);
 }

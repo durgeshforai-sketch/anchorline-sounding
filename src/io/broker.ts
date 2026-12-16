@@ -7,7 +7,7 @@ export interface Asset { ticker: string; name: string; tradable: boolean; exchan
 export interface WireItem { id: string; title: string; url: string; body: string; tickers: string[]; published: number; publisher: string }
 
 export interface Broker {
-  readonly kind: "alpaca-paper" | "rehearsal";
+  readonly kind: "alpaca-paper" | "rehearsal" | "shadow";
   account(): Promise<Account>;
   positions(): Promise<Position[]>;
   orders(tickers: string[], after: number): Promise<Order[]>;

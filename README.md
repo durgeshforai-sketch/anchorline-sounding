@@ -31,7 +31,7 @@ npm run build    # bundle for Vercel
 2. An AI model (Gemini 3.5 Flash through OpenRouter) reads promising items and says what happened. It never decides to buy. Without it, fixed patterns read.
 3. Evidence is added up into a conviction score from 0 to 100: the news, the source's record, a second source,
    freshness, the price reaction, and rumour. 62 allows a small purchase (5%), 72 a full one (8%).
-4. 24 checks must all pass, such as cash, position size, sector limits and upcoming results.
+4. 26 checks must all pass, such as cash, position size, sector limits and upcoming results.
 5. The order goes in with a stop-loss and profit target held by the broker, so they work even if this system is down.
 6. It sells at the target, at the stop, on bad news, or 30 minutes before the close on the third trading day.
 7. The result, compared with the S&P 500, changes how far that source is trusted.
