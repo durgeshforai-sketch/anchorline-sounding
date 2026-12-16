@@ -50,3 +50,19 @@ export const plausibleTicker = (t: string) => /^[A-Z]{1,5}(\.[A-Z])?$/.test(t) &
 
 const flat = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\p{L}\p{N}$%.]+/gu, " ").trim();
 export const quoteIn = (quote: string, text: string) => quote.trim().length >= 12 && flat(text).includes(flat(quote));
+
+/** Banks and rating firms whose names lead headlines about other companies. */
+const RATERS: Record<string, RegExp> = {
+  MCO: /moody/i, SPGI: /s&p|standard & poor/i, MS: /morgan stanley/i, GS: /goldman/i, JPM: /jp ?morgan/i, C: /citi/i, BAC: /bank of america|bofa/i, WFC: /wells fargo/i, DB: /deutsche/i, UBS: /ubs/i, BCS: /barclays/i,
+  RY: /rbc/i, TD: /td cowen/i, BMO: /bmo/i, BNS: /scotiabank/i, MFG: /mizuho/i, HSBC: /hsbc/i, JEF: /jefferies/i, EVR: /evercore/i, PIPR: /piper/i, SF: /stifel/i, RJF: /raymond james/i, KEY: /keybanc/i, TFC: /truist/i, OPY: /oppenheimer/i,
+};
+const RATING_ACT = /\b(upgrades?|downgrades?|initiates?|maintains?|reiterates?|raises?|lifts?|boosts?|adjusts?|assigns?|affirms?|starts|resumes?)\b/i;
+const RATING_WORD = /\b(ratings?|price target|coverage|outperform|overweight|buy|hold|neutral|equal[- ]?weight|sector perform|market perform)\b/i;
+/** Why an analyst's or rating firm's headline is no reason to buy this stock, or null when it is fine. */
+export function weakRating(title: string, ticker: string | null): string | null {
+  const act = RATING_ACT.exec(title);
+  if (!act || !RATING_WORD.test(title)) return null;
+  if (ticker && RATERS[ticker]?.test(title.slice(0, act.index))) return "The company named gave the rating; the news is about someone else.";
+  if (/\b(maintains?|reiterates?|keeps?|affirms?)\b/i.test(title) && /\b(hold|neutral|equal[- ]?weight|underweight|underperform|sell|sector perform|market perform|in[- ]?line)\b/i.test(title)) return "The analyst kept a rating that does not recommend buying.";
+  return null;
+}

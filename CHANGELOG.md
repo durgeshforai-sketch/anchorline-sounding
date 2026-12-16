@@ -4,6 +4,7 @@
 
 - Every page redesigned: obsidian surfaces, champagne accent, Geist and Geist Mono. Charts are drawn separately for phones, and trades become cards there.
 - The evening report and every reply to Karthik are now designed emails, with a plain-text version alongside. `/report/email` shows the report as he receives it.
+- A rating firm or bank is never bought because it rated another company, and a kept Hold is no reason to buy. Found in a run on live news.
 - Data, rules and page addresses are unchanged.
 
 ## v3: iteration 2, extreme conditions (16 December 2026)

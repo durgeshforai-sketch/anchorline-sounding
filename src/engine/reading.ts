@@ -1,5 +1,5 @@
 import { inNewYork, tradedMinutes } from "../core/clock.ts";
-import { findTickers, plausibleTicker, quoteIn, readHeadline, type Reading } from "../core/headlines.ts";
+import { findTickers, plausibleTicker, quoteIn, readHeadline, weakRating, type Reading } from "../core/headlines.ts";
 import { EVENT_INFO } from "../core/vocabulary.ts";
 import type { Story } from "../io/store.ts";
 import { storyId } from "../io/wires.ts";
@@ -90,6 +90,7 @@ export async function read(w: World, deadline: number) {
     const out: Story = { ...s, ticker, event: reading.event, state: "waiting", detail: { reading: { ...reading, why }, ...linkState(s, page), quoteOk: quoteIn(reading.quote, text) } };
     if (!info.buyable) { out.state = "set_aside"; out.detail.why = why; }
     else if (!ticker) { out.state = "set_aside"; out.detail.why = "No single US-listed company named."; }
+    else { const weak = weakRating(s.title, ticker); if (weak) { out.state = "set_aside"; out.detail.why = weak; } }
     await w.store.saveStory(out); if (out.state === "waiting") kept++;
   });
   if (lost.length) throw new Error(lost[0]);
